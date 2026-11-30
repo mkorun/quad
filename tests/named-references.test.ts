@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'bun:test'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import htmlFmt from '../index.ts'
+import { assertIncludes } from './assertions.ts'
 // The six common names whose decoded characters can permit a wrap. Other names stay uncertain.
 const entities = [
 	{ name: 'lt', codepoint: 60, semicolonOptional: true },
@@ -24,19 +26,19 @@ describe('common named references at a wrap', () => {
 				for (const content of contents) {
 					const output = htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })
 					const expectedContent = content.replace(' ', '\n  ')
-					expect(output).toBe(`<p>\n  ${expectedContent}\n</p>`)
+					assert.equal(output, `<p>\n  ${expectedContent}\n</p>`)
 					const numeric = `&#${codepoint};`
-					expect(output.replaceAll(reference, numeric)).toBe(
+					assert.equal(output.replaceAll(reference, numeric),
 						htmlFmt(`<p>${content.replaceAll(reference, numeric)}</p>`, { lineWrap: 20 }),
 					)
-					expect(htmlFmt(output, { lineWrap: 20 })).toBe(output)
+					assert.equal(htmlFmt(output, { lineWrap: 20 }), output)
 				}
 			})
 		}
 		if (!semicolonOptional) {
 			it(`keeps the conservative rule for &${name} without its required semicolon`, () => {
 				const content = `aaaaaaaaaaaaaaaaaaaa&${name} b`
-				expect(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })).toContain(content)
+				assertIncludes(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 }), content)
 			})
 		}
 	}
@@ -51,7 +53,7 @@ describe('common named references at a wrap', () => {
 					`<span>aaaaaaaaaaaaaaaaaaaa${reference}</span> <span>b</span>`,
 					`aaaaaaaaaaaaaaaaaaaa <span>${reference}b</span>`,
 				]) {
-					expect(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })).toContain(content)
+					assertIncludes(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 }), content)
 				}
 			}
 		}
@@ -59,7 +61,7 @@ describe('common named references at a wrap', () => {
 	it('uses the literal trailing character after a decoded reference', () => {
 		for (const reference of ['&lt;', '&ZeroWidthSpace;']) {
 			const text = `aaaaaaaaaaaaaaaaaaaa${reference}x`
-			expect(htmlFmt(`<p>${text} b</p>`, { lineWrap: 20 })).toContain(text + '\n')
+			assertIncludes(htmlFmt(`<p>${text} b</p>`, { lineWrap: 20 }), text + '\n')
 		}
 	})
 })
@@ -82,8 +84,8 @@ describe('release review: encoded whitespace at a word edge', () => {
 				]
 				for (const content of contents) {
 					const output = htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })
-					expect(output).toBe(`<p>\n  ${content}\n</p>`)
-					expect(htmlFmt(output, { lineWrap: 20 })).toBe(output)
+					assert.equal(output, `<p>\n  ${content}\n</p>`)
+					assert.equal(htmlFmt(output, { lineWrap: 20 }), output)
 				}
 			})
 		}
@@ -94,6 +96,6 @@ describe('release review: encoded whitespace at a word edge', () => {
 it('release review: decodes the last reference of a word with two references', () => {
 	const content = 'AT&amp;T-aaaaaaaaaaaaaaa&#8203; b'
 	const output = htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })
-	expect(output).toBe(`<p>\n  ${content}\n</p>`)
-	expect(htmlFmt(output, { lineWrap: 20 })).toBe(output)
+	assert.equal(output, `<p>\n  ${content}\n</p>`)
+	assert.equal(htmlFmt(output, { lineWrap: 20 }), output)
 })

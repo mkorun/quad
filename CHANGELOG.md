@@ -3,6 +3,13 @@
 All notable changes to `quad` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- Node.js 24.18.0 or later is required. The published TypeScript declarations resolve with TypeScript 5.9.3 in
+  both `NodeNext` and `Bundler` mode.
+
 ## [0.2.0] — 2026-11-20
 
 quad now has a contract (README "The contract"): the output is the input with the spelling of regular tags normalized,

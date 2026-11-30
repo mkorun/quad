@@ -13,6 +13,8 @@ Context-aware HTML formatter and normalizer for build pipelines. Takes raw HTML 
 
 ## Installation
 
+Node.js 24.18.0 or later is required when running quad on Node.js.
+
 ```bash
 bun add @mkorun/quad
 # or
@@ -363,7 +365,8 @@ quad is designed for **build-pipeline use** — it formats HTML that you generat
 
 If you need to format HTML from an untrusted source (user-submitted content, scraped pages, third-party APIs), run quad inside a Worker thread with a timeout. quad is ESM-only, so the worker needs its own file — `require()` on an ESM package inside an `eval: true` Worker (a common pattern for CJS packages) will not work here.
 
-The examples below target the compiled worker (`worker.mjs`), since plain Node — quad's only stated runtime requirement is Node ≥18 — can't execute a `.ts` file directly without a loader. Compile it as part of your build (`tsc`, esbuild, ...), or if you're running under Bun or a TS-loader setup (`tsx`, `ts-node/esm`, ...), point the `Worker`/`Piscina` target at `worker.ts` instead — those can load TypeScript natively.
+The examples below target a compiled `worker.mjs`. Node.js and Bun can also load this example's `worker.ts`
+directly. Point `Worker` or `Piscina` at `worker.ts` when running it from source.
 
 ```typescript
 // worker.ts — compiled to worker.mjs, a real, separate file loaded by the Worker below
@@ -422,7 +425,7 @@ This matters if you ever run quad somewhere that specifically requires RE2 synta
 
 ## Tests
 
-From the repository root, install the Bun version pinned in [mise.toml](mise.toml) and run the gate.
+From the repository root, install the tools pinned in [mise.toml](mise.toml) and run the gate.
 
 ```sh
 mise install
@@ -431,13 +434,15 @@ mise exec -- ./check.sh
 ```
 
 With mise activated in your shell (`mise activate`), you can omit the `mise exec --` prefix.
-The gate runs secret scans when `gitleaks` is on `PATH`.
+The gate requires `gitleaks` in CI and reports when it skips secret scans locally.
 
-With Bun on `PATH`, you can run the tests or oracle separately.
+The gate runs the same source tests in Bun and Node.js, with coverage measured by Bun. The differential test
+uses Bun's `HTMLRewriter` on both runs, so keep Bun on `PATH` for the Node.js run too.
 
 ```bash
-bun test               # 261 tests, no browser
-bun oracle/check.ts    # the browser oracle; needs Chromium
+bun test --coverage
+bun run test:node      # Node.js source tests
+bun oracle/check.ts    # needs Chromium
 ```
 
 | Part | What it holds |
@@ -450,7 +455,7 @@ bun oracle/check.ts    # the browser oracle; needs Chromium
 | `oracle/` | A headless Chromium compares input and output: the DOM in a normal form that ignores whitespace which does not render, and `document.body.innerText`; with `stripComments` also that the comments outside verbatim content are gone. It runs the findings, the fixtures and a sample of the generated documents, and checks quad's block elements against the `display` of the default stylesheet for every HTML element name |
 
 `tsconfig.typecheck.json` checks tests, the generator, differential helpers, the oracle and benchmarks without emitting files.
-The gate runs it separately; `tsconfig.json` and the published build remain unchanged.
+The gate also checks the published build and runs a consumer of the packed package under Bun and Node.js.
 
 The oracle is a script of its own, not part of `bun test`. It starts the binary named by `QUAD_CHROMIUM` (default
 `chromium`) once, serves the documents from `127.0.0.1` and loads each in a sandboxed frame, where no script of the

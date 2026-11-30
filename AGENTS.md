@@ -33,8 +33,9 @@ quad is an HTML formatter and normalizer: it changes markup only so far that a b
 - Human-owned files: `package.json`, `bun.lock`, `bunfig.toml`, `tsconfig*.json`, `.github/`, `AGENTS.md`, `CLAUDE.md`,
   `LICENSE`. Agents never change them; they propose a diff.
 - `dist/` is built output that the gate compares: rebuild it with `bun run build` in every commit that changes the code.
-- `./check.sh` passes before every commit (the browser oracle takes Chromium from `QUAD_CHROMIUM`). Run it on its own
-  and check its exit status; never pipe or chain it.
+- `./check.sh` passes before every commit. Use the Bun and Node.js versions in `mise.toml`. The gate runs the same
+  source tests under both runtimes, measures Bun coverage, and takes Chromium for the browser oracle from
+  `QUAD_CHROMIUM`. Run the gate on its own and check its exit status; never pipe or chain it.
 - Every test file lives directly in `tests/` or `differential/` and ends in lowercase `.test.ts`; the gate stops at
   any other file named like a test (`.test.`, `_spec.` and the like, in any case, ignored directories included).
 - The human versions, tags, publishes and pushes.

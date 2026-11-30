@@ -1,5 +1,6 @@
 # Run the plain check.sh gate on every push and pull request, on Linux, macOS and Windows.
-# mise reads Bun from mise.toml. The runners provide Chrome. Windows uses Git Bash.
+# mise reads the tool versions from mise.toml. The extra Linux job overrides only Node.
+# The runners provide Chrome. Windows uses Git Bash.
 # A failing system does not stop the others. A new push cancels the run before it.
 # Every action is pinned to a commit.
 name: check
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.os }}${{ matrix.node && format(', Node {0}', matrix.node) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +30,9 @@ jobs:
             chromium: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
           - os: windows-2025
             chromium: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          - os: ubuntu-24.04
+            chromium: /usr/bin/google-chrome
+            node: '26.13.1'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -36,15 +40,36 @@ jobs:
         shell: bash
     env:
       QUAD_CHROMIUM: ${{ matrix.chromium }}
+      NODE_OVERRIDE: ${{ matrix.node }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
           persist-credentials: false
+      - name: Override Node in mise
+        if: matrix.node
+        run: echo "MISE_NODE_VERSION=$NODE_OVERRIDE" >> "$GITHUB_ENV"
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         timeout-minutes: 10
         with:
           version: 2026.8.5
+      - name: Check the Node version
+        run: |
+          expected=${NODE_OVERRIDE:-$(bun -e '
+          const pinned = Bun.TOML.parse(await Bun.file("mise.toml").text()).tools.node
+          const { node: required } = require("./package.json").engines
+          if (required !== ">=" + pinned) {
+            console.error("mise.toml pins Node.js " + pinned + ", but package.json requires " + required)
+            process.exit(1)
+          }
+          console.log(pinned)
+          ')}
+          actual=$(node --version)
+          if [[ $actual != "v$expected" ]]; then
+            echo "Expected Node.js v$expected, found $actual" >&2
+            exit 1
+          fi
+          echo "Node.js $actual"
       - run: bun install --frozen-lockfile
         timeout-minutes: 5
       - run: ./check.sh

@@ -4,7 +4,8 @@
 // The other behavioral regressions distinguish the reviewed rewrite, 88ef33e. The findings about the oracle
 // itself are tested where the browser is (oracle/check.ts). The browser's verdict on these inputs is in oracle/cases.ts.
 
-import { describe, it, expect } from 'bun:test'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import htmlFmt from '../index.ts'
@@ -12,12 +13,13 @@ import type { HtmlFmtOptions } from '../index.ts'
 import { htmlElementNames, isBlockForQuad, namesInReadme } from './element-names.ts'
 import { leftMargins, outputBound } from './properties.ts'
 import { knownDifferences } from '../oracle/cases.ts'
+import { assertExcludes, assertIncludes } from './assertions.ts'
 
-const expectUnchanged = (input: string, options?: HtmlFmtOptions) => expect(htmlFmt(input, options)).toBe(input)
+const expectUnchanged = (input: string, options?: HtmlFmtOptions) => assert.equal(htmlFmt(input, options), input)
 
 const expectIdempotent = (input: string, options?: HtmlFmtOptions) => {
 	const once = htmlFmt(input, options)
-	expect(htmlFmt(once, options)).toBe(once)
+	assert.equal(htmlFmt(once, options), once)
 }
 
 describe('findings of the review', () => {
@@ -25,14 +27,14 @@ describe('findings of the review', () => {
 	it('Q-1: the content of <title> is text, not markup', () => {
 		expectUnchanged('<title><T></title>')
 		expectUnchanged('<title><D')
-		expect(htmlFmt('<head><title>a <b> c</title></head>')).toBe('<head>\n  <title>a <b> c</title>\n</head>')
+		assert.equal(htmlFmt('<head><title>a <b> c</title></head>'), '<head>\n  <title>a <b> c</title>\n</head>')
 	})
 
 	it('Q-2: wrapping adds no whitespace inside <label>, <button> or a custom element', () => {
 		const word = 'a'.repeat(100)
-		expect(htmlFmt(`<p><label>${word}</label>x</p>`)).toBe(`<p>\n  <label>${word}</label>x\n</p>`)
-		expect(htmlFmt('<p><button>aaaaa</button>x</p>', { lineWrap: 20 })).toBe('<p>\n  <button>aaaaa</button>x\n</p>')
-		expect(htmlFmt('<y><p><my-el>aaaaa</my-el>', { lineWrap: 40, indentation: '    ' })).toBe(
+		assert.equal(htmlFmt(`<p><label>${word}</label>x</p>`), `<p>\n  <label>${word}</label>x\n</p>`)
+		assert.equal(htmlFmt('<p><button>aaaaa</button>x</p>', { lineWrap: 20 }), '<p>\n  <button>aaaaa</button>x\n</p>')
+		assert.equal(htmlFmt('<y><p><my-el>aaaaa</my-el>', { lineWrap: 40, indentation: '    ' }),
 			'<y>\n<p><my-el>aaaaa</my-el>',
 		)
 	})
@@ -42,8 +44,8 @@ describe('findings of the review', () => {
 	})
 
 	it('Q-4: stripComments reads <!--> as a whole comment and keeps what follows it', () => {
-		expect(htmlFmt('<p>a<!-->b</p>', { stripComments: true })).toBe('<p>ab</p>')
-		expect(htmlFmt('<p>baaaaa<!--> aaa', { stripComments: true })).toBe('<p>baaaaa aaa')
+		assert.equal(htmlFmt('<p>a<!-->b</p>', { stripComments: true }), '<p>ab</p>')
+		assert.equal(htmlFmt('<p>baaaaa<!--> aaa', { stripComments: true }), '<p>baaaaa aaa')
 	})
 
 	it('Q-5: an unterminated raw text or verbatim element gains no content at the end of the input', () => {
@@ -75,14 +77,14 @@ describe('findings of the review', () => {
 		expectIdempotent('a aaaaa>aaaaaaaaaaaaaaa', { lineWrap: 20 })
 		for (const input of ['<d><\n \na', 'a\r\r\na', '<html', '<pre', '<textarea', '<svg', '<a><a=']) expectIdempotent(input)
 		for (const input of ['>\n<!--', 'a <!--', 'a <!--c-->']) expectIdempotent(input, { stripComments: true })
-		expect(htmlFmt('a <!--c-->', { stripComments: true })).toBe('a')
+		assert.equal(htmlFmt('a <!--c-->', { stripComments: true }), 'a')
 	})
 
 	it('Q-8: the output grows linearly with the nesting depth', () => {
 		const input = '<div>'.repeat(2000)
 		const output = htmlFmt(input)
-		expect(output.length).toBeLessThanOrEqual(outputBound(input, 120))
-		expect(Math.max(...leftMargins(output))).toBe(60)
+		assert.ok(output.length <= outputBound(input, 120))
+		assert.equal(Math.max(...leftMargins(output)), 60)
 	})
 
 })
@@ -94,7 +96,7 @@ describe('findings of the specification', () => {
 	})
 
 	it('N-2: a "/" at the end of an unquoted value belongs to the value', () => {
-		expect(htmlFmt('<a href=x/>')).toBe('<a href="x/">')
+		assert.equal(htmlFmt('<a href=x/>'), '<a href="x/">')
 	})
 
 	it('N-3: a nested <pre> does not end the verbatim content of the outer one', () => {
@@ -109,7 +111,7 @@ describe('findings of the specification', () => {
 	it('N-5: no whitespace appears inside <picture>, <video> or <math>', () => {
 		expectUnchanged('<p>x<picture><source><img></picture>y</p>')
 		expectUnchanged('<p>a<math><mi> x </mi></math>b</p>')
-		expect(htmlFmt('<p><video><source src=a></video></p>')).toBe('<p><video><source src="a"></video></p>')
+		assert.equal(htmlFmt('<p><video><source src=a></video></p>'), '<p><video><source src="a"></video></p>')
 	})
 
 	it('N-6: the content of a script is copied byte for byte', () => {
@@ -121,17 +123,17 @@ describe('findings of the specification', () => {
 		expectUnchanged('<p>&am<!--c-->p;</p>', { stripComments: true })
 		expectUnchanged('<p>&#<!--c-->38;</p>', { stripComments: true })
 		// With whitespace on either side nothing can join
-		expect(htmlFmt('<p>a< <!--c-->/p>b', { stripComments: true })).toBe('<p>a< /p>b')
-		expect(htmlFmt('<p>&am<!--c--> p;</p>', { stripComments: true })).toBe('<p>&am p;</p>')
+		assert.equal(htmlFmt('<p>a< <!--c-->/p>b', { stripComments: true }), '<p>a< /p>b')
+		assert.equal(htmlFmt('<p>&am<!--c--> p;</p>', { stripComments: true }), '<p>&am p;</p>')
 	})
 
 	it('N-8: an element with only whitespace keeps whitespace, an empty one stays empty', () => {
-		expect(htmlFmt('<div> </div>')).toBe('<div>\n</div>')
+		assert.equal(htmlFmt('<div> </div>'), '<div>\n</div>')
 		expectUnchanged('<div></div>')
 		expectUnchanged(`<div class="${'a'.repeat(130)}"></div>`)
 		expectUnchanged('<div><!--c--></div>')
-		expect(htmlFmt('<ul><li> </ul>')).toBe('<ul>\n  <li>\n  </ul>')
-		expect(htmlFmt('<p> ')).toBe('<p>\n')
+		assert.equal(htmlFmt('<ul><li> </ul>'), '<ul>\n  <li>\n  </ul>')
+		assert.equal(htmlFmt('<p> '), '<p>\n')
 	})
 
 	it('N-9: a form feed in text is a character, not whitespace', () => {
@@ -139,17 +141,17 @@ describe('findings of the specification', () => {
 	})
 
 	it('N-10: a space after <wbr> or next to U+200B does not become a line break', () => {
-		expect(htmlFmt('<p>a<wbr> b c d e f g h i j k l m n o p</p>', { lineWrap: 20 })).toBe(
+		assert.equal(htmlFmt('<p>a<wbr> b c d e f g h i j k l m n o p</p>', { lineWrap: 20 }),
 			'<p>\n  a<wbr> b c d e f g\n  h i j k l m n o p\n</p>',
 		)
-		expect(htmlFmt('<p>aaaaaaaaaaaaaaaaaaaaa\u200b b</p>', { lineWrap: 20 })).toBe(
+		assert.equal(htmlFmt('<p>aaaaaaaaaaaaaaaaaaaaa\u200b b</p>', { lineWrap: 20 }),
 			'<p>\n  aaaaaaaaaaaaaaaaaaaaa\u200b b\n</p>',
 		)
 	})
 
 	it('N-11: only ASCII letters of a tag name are lowercased', () => {
 		expectUnchanged('<x-É>')
-		expect(htmlFmt('<X-A>')).toBe('<x-a>')
+		assert.equal(htmlFmt('<X-A>'), '<x-a>')
 	})
 
 	it('N-12: valid input with <picture> or <noscript> is formatted the same twice', () => {
@@ -160,8 +162,8 @@ describe('findings of the specification', () => {
 	it('N-13: a long tag name does not multiply the output by its attributes', () => {
 		const input = '<' + 'a'.repeat(2000) + ' aa=bb'.repeat(40) + '>'
 		const output = htmlFmt(input)
-		expect(output.length).toBeLessThanOrEqual(outputBound(input, 120))
-		expect(Math.max(...leftMargins(output))).toBe(60)
+		assert.ok(output.length <= outputBound(input, 120))
+		assert.equal(Math.max(...leftMargins(output)), 60)
 	})
 
 })
@@ -176,7 +178,7 @@ describe('findings of the review of the rewrite', () => {
 		]) expectUnchanged(input)
 		// With whitespace in the source the element is not empty, and each takes a line of its own
 		const lines = '<div>\n  <!--c-->\n  <!doctype html>\n</div>'
-		expect(htmlFmt('<div><!--c--> <!doctype html></div>')).toBe(lines)
+		assert.equal(htmlFmt('<div><!--c--> <!doctype html></div>'), lines)
 		expectUnchanged(lines)
 	})
 
@@ -184,9 +186,9 @@ describe('findings of the review of the rewrite', () => {
 		// Hidden by the default stylesheet until it is opened, like `hidden`: the line breaks around it render
 		// between the text on both sides. This is what quad writes today, not what would be right.
 		const input = '<p>a</p>b<div popover>x</div>c'
-		expect(htmlFmt(input)).toBe('<p>a</p>\nb\n<div popover>x</div>\nc')
-		expect(knownDifferences.map(known => known.input)).toContain(input)
-		expect(readFileSync(join(import.meta.dir, '../README.md'), 'utf-8')).toContain('an element with the attribute `popover`')
+		assert.equal(htmlFmt(input), '<p>a</p>\nb\n<div popover>x</div>\nc')
+		assertIncludes(knownDifferences.map(known => known.input), input)
+		assertIncludes(readFileSync(join(import.meta.dirname, '../README.md'), 'utf-8'), 'an element with the attribute `popover`')
 	})
 
 	it('R-3: nested foreign regions hide end tags or preserve uncertain input', () => {
@@ -202,9 +204,9 @@ describe('findings of the review of the rewrite', () => {
 		// A CDATA section exists in foreign content only: in <svg> it hides the end tag, directly in <pre> a browser
 		// makes a comment of it that ends at the first ">"
 		expectUnchanged('<pre><svg><![CDATA[ a > b </pre> ]]></svg>  c  d</pre>')
-		expect(htmlFmt('<pre><![CDATA[ a > b </pre>  c  d')).toBe('<pre><![CDATA[ a > b </pre>\nc d')
+		assert.equal(htmlFmt('<pre><![CDATA[ a > b </pre>  c  d'), '<pre><![CDATA[ a > b </pre>\nc d')
 		// "/>" closes <svg> and <math>, so no region opens
-		expect(htmlFmt('<pre><svg/><math/></pre><p>a  b</p>')).toBe('<pre><svg/><math/></pre>\n<p>a b</p>')
+		assert.equal(htmlFmt('<pre><svg/><math/></pre><p>a  b</p>'), '<pre><svg/><math/></pre>\n<p>a b</p>')
 		// An outer end tag before the inner region ends is uncertain: the entire input stays unchanged.
 		expectUnchanged('<pre><svg><g>a</pre>  b</g></svg></pre>')
 		expectUnchanged('<pre><svg></pre><p>a  b</p>')
@@ -231,22 +233,22 @@ describe('findings of the review of the rewrite', () => {
 			'<svg><desc><desc></desc></svg>  </desc></svg>',
 		]) expectUnchanged(input)
 		// Outside an integration point foreign content has no raw text: a browser ends <svg> at this </svg>
-		expect(htmlFmt('<svg><textarea></svg><DIV>a</DIV>')).toBe('<svg><textarea></svg>\n<div>a</div>')
+		assert.equal(htmlFmt('<svg><textarea></svg><DIV>a</DIV>'), '<svg><textarea></svg>\n<div>a</div>')
 		// "/>" closes an integration point, as every element of foreign content
-		expect(htmlFmt('<svg><foreignObject/><textarea></svg><DIV>a</DIV>')).toBe('<svg><foreignObject/><textarea></svg>\n<div>a</div>')
+		assert.equal(htmlFmt('<svg><foreignObject/><textarea></svg><DIV>a</DIV>'), '<svg><foreignObject/><textarea></svg>\n<div>a</div>')
 		// The outer </svg> before </foreignObject> is an uncertain boundary: preserve the entire input.
 		expectUnchanged('<svg><foreignObject>a</svg><P>a  b</P>')
 	})
 
 	it('R-7: the output ends in whitespace only where the contract keeps it, as the CHANGELOG says', () => {
-		expect(htmlFmt('\n <p>a</p> \n\n')).toBe('<p>a</p>')
+		assert.equal(htmlFmt('\n <p>a</p> \n\n'), '<p>a</p>')
 		// Whitespace as all an open block holds stays whitespace; input that ends inside a construct is copied to its end
-		expect(htmlFmt('<p> ')).toBe('<p>\n')
+		assert.equal(htmlFmt('<p> '), '<p>\n')
 		expectUnchanged('<pre>\n')
 		expectUnchanged('a<!-- \n')
-		const changelog = readFileSync(join(import.meta.dir, '../CHANGELOG.md'), 'utf-8')
-		expect(changelog.includes('The output has no line break at its start or end.')).toBe(false)
-		expect(changelog.includes('(`<p> ` → `<p>⏎`)')).toBe(true)
+		const changelog = readFileSync(join(import.meta.dirname, '../CHANGELOG.md'), 'utf-8')
+		assertExcludes(changelog, 'The output has no line break at its start or end.')
+		assertIncludes(changelog, '(`<p> ` → `<p>⏎`)')
 	})
 
 	it('R-8: text after </body> and misplaced <head> or <body> preserve the input', () => {
@@ -260,8 +262,8 @@ describe('findings of the review of the rewrite', () => {
 	it('R-10: an irregular long tag is copied regardless of lineWrap, while a regular tag wraps', () => {
 		// The finding is about work, not output: this holds on the reviewed rewrite too, which read such a tag twice
 		const tag = '<div class="a"id="b" ' + 'data-x=1 '.repeat(30) + '>'
-		for (const lineWrap of [0, 20, 120]) expect(htmlFmt(tag + 'a</div>', { lineWrap })).toStartWith(tag)
-		expect(htmlFmt('<div ' + 'data-x=1 '.repeat(30) + '>', { lineWrap: 40 })).toContain('<div data-x="1"\n     data-x="1"\n')
+		for (const lineWrap of [0, 20, 120]) assert.ok(htmlFmt(tag + 'a</div>', { lineWrap }).startsWith(tag))
+		assertIncludes(htmlFmt('<div ' + 'data-x=1 '.repeat(30) + '>', { lineWrap: 40 }), '<div data-x="1"\n     data-x="1"\n')
 	})
 
 })
@@ -270,13 +272,13 @@ describe('the table of elements', () => {
 
 	it('is the same in the README and in quad, for every HTML element name', () => {
 		const blocks = new Set([...namesInReadme('Block'), ...namesInReadme('`pre`, `listing`'), 'xmp', 'plaintext'])
-		expect(blocks.size).toBe(58)
-		for (const name of new Set([...htmlElementNames(), ...blocks, 'my-element'])) expect([name, isBlockForQuad(name)]).toEqual([name, blocks.has(name)])
+		assert.equal(blocks.size, 58)
+		for (const name of new Set([...htmlElementNames(), ...blocks, 'my-element'])) assert.deepEqual([name, isBlockForQuad(name)], [name, blocks.has(name)])
 	})
 
 	it('has void elements that lose their "/" and take no content', () => {
-		for (const name of namesInReadme('Void')) expect(htmlFmt(`<${name}/>`)).toBe(`<${name}>`)
-		expect(namesInReadme('Void')).toHaveLength(13)
+		for (const name of namesInReadme('Void')) assert.equal(htmlFmt(`<${name}/>`), `<${name}>`)
+		assert.equal(namesInReadme('Void').length, 13)
 	})
 
 })

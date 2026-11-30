@@ -1,7 +1,8 @@
 // The generated part of the gate: fixed seeds, fixed counts, no clock and no browser. Every input of the three
 // domains is formatted with each option set of the matrix; the stress families show how the output grows.
 
-import { describe, it, expect } from 'bun:test'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import { createHash } from 'node:crypto'
 import htmlFmt from '../index.ts'
 import {
@@ -9,6 +10,7 @@ import {
 } from './generator.ts'
 import { createRandom } from './prng.ts'
 import { factViolation, marginViolation, optionSets, outputBound } from './properties.ts'
+import { assertIncludes } from './assertions.ts'
 
 const SEED = 20261119
 const COUNTS = { D1: 400, D2: 400, D3: 1500 }
@@ -56,7 +58,7 @@ describe('the generator', () => {
 				state = (state + 0x6d2b79f5n) & mask
 				let t = ((state ^ (state >> 15n)) * (1n | state)) & mask
 				t = ((t + (((t ^ (t >> 7n)) * (61n | t)) & mask)) & mask) ^ t
-				expect(fast.next()).toBe(Number((t ^ (t >> 14n)) & mask))
+				assert.equal(fast.next(), Number((t ^ (t >> 14n)) & mask))
 			}
 		}
 	})
@@ -64,32 +66,32 @@ describe('the generator', () => {
 	it('gives the same inputs on every run', () => {
 		const digest = createHash('sha256')
 		for (const name of Object.keys(domains)) for (const input of domains[name]!) digest.update(Buffer.from(input, 'utf16le')).update('\0\0\0')
-		expect(digest.digest('hex')).toBe('645a11fe12f54b65c4377faaa437786ee53852179778ec79f4af161d8fac667a')
+		assert.equal(digest.digest('hex'), '645a11fe12f54b65c4377faaa437786ee53852179778ec79f4af161d8fac667a')
 	})
 
 	it('writes each category of the contract into D1', () => {
 		const all = domains.D1!.join('\n').toLowerCase()
 		for (const needle of ['<div', '<span', '<meta', '<title', '<textarea', '<script', '<style', '<xmp', '<iframe', '<noscript',
 			'<plaintext', '<pre', '<listing', '<svg', '<math', '<br', '<!--', '<!doctype', '<my-element', '<table', '<select', '<template']) {
-			expect(all).toContain(needle)
+			assertIncludes(all, needle)
 		}
 	})
 
 	it('last review: writes numeric and named wrap boundaries into D1 and the oracle sample', () => {
 		const sample = domains.D1!.slice(0, 120).join('')
-		for (const reference of ['&#8203;', '&#x200B;', '&ZeroWidthSpace;', '&#x4E00;', '&#19968;']) expect(sample).toContain(reference)
+		for (const reference of ['&#8203;', '&#x200B;', '&ZeroWidthSpace;', '&#x4E00;', '&#19968;']) assertIncludes(sample, reference)
 	})
 
 	it('D1: metadata before body with head tags omitted must still be formatted', () => {
 		const sample = conforming.slice(0, 120).filter(({ source }) =>
 			!/<head[\s>]/i.test(source) && /<(?:title|meta|link|script|style|base)[\s>][^]*<body[\s>]/i.test(source),
 		)
-		expect(sample.length).toBeGreaterThan(0)
+		assert.ok(sample.length > 0)
 		for (const { source, facts } of sample) {
 			// These facts reject preserving the original tag spelling and whitespace.
-			expect(factViolation(source, facts, false)).not.toBeNull()
+			assert.notEqual(factViolation(source, facts, false), null)
 			for (const options of optionSets) {
-				expect(factViolation(htmlFmt(source, options), facts, options.stripComments === true)).toBeNull()
+				assert.equal(factViolation(htmlFmt(source, options), facts, options.stripComments === true), null)
 			}
 		}
 	})
@@ -97,7 +99,7 @@ describe('the generator', () => {
 	it('puts verbatim regions inside each other into D1', () => {
 		// The shapes of R-3 and R-4 (tests/findings.test.ts): on the documents without them the facts held
 		for (const content of [...nestedInPre, ...nestedInSvg, ...nestedInMath]) {
-			expect([content, domains.D1!.some(input => input.includes(content))]).toEqual([content, true])
+			assert.deepEqual([content, domains.D1!.some(input => input.includes(content))], [content, true])
 		}
 	})
 
@@ -106,7 +108,7 @@ describe('the generator', () => {
 		const reached = domains.D2!.filter(input =>
 			(input.match(/<div>(?:<[!?/][^<>]*>){2,}<\/div>/g) ?? []).some(element => element.includes('<!doctype') || element.includes('<!DOCTYPE')),
 		)
-		expect(reached.length).toBeGreaterThanOrEqual(10)
+		assert.ok(reached.length >= 10)
 	})
 
 })
@@ -115,7 +117,7 @@ describe('properties on the generated inputs', () => {
 
 	for (const name of Object.keys(domains)) {
 		it(`${name}: total, idempotent and within the output bound`, () => {
-			expect(violations(domains[name]!)).toEqual([])
+			assert.deepEqual(violations(domains[name]!), [])
 		})
 	}
 
@@ -127,16 +129,16 @@ describe('properties on the generated inputs', () => {
 				if (violation !== null) found.push(`input ${index} ${JSON.stringify(options)}: ${violation}`)
 			}
 		}
-		expect(found).toEqual([])
+		assert.deepEqual(found, [])
 	})
 
 	it('D1: the facts catch a formatter that changes a token', () => {
 		const { source, facts } = conforming[0]!
 		const output = htmlFmt(source)
-		expect(factViolation(output, facts, false)).toBeNull()
-		expect(factViolation(output.replace(/"/, "'"), facts, false)).not.toBeNull()
-		expect(factViolation(output + 'x', facts, false)).not.toBeNull()
-		expect(factViolation('', facts, false)).not.toBeNull()
+		assert.equal(factViolation(output, facts, false), null)
+		assert.notEqual(factViolation(output.replace(/"/, "'"), facts, false), null)
+		assert.notEqual(factViolation(output + 'x', facts, false), null)
+		assert.notEqual(factViolation('', facts, false), null)
 	})
 
 })
@@ -146,17 +148,17 @@ describe('growth on the stress families', () => {
 	// The bound is on size: the output of each family stays within the output bound at every size, so it grows
 	// linearly. Time is bounded only by the timeout, set far above what the largest input takes.
 	for (const [name, family] of Object.entries(stressFamilies)) {
-		it(`${name}: the output stays within the bound at 2,000, 8,000 and 32,000`, () => {
+		it(`${name}: the output stays within the bound at 2,000, 8,000 and 32,000`, { timeout: 20_000 }, () => {
 			for (const size of [2000, 8000, 32000]) {
 				const input = family(size)
 				for (const options of optionSets) {
 					const lineWrap = options.lineWrap ?? 120
 					const output = htmlFmt(input, options)
-					expect(output.length).toBeLessThanOrEqual(outputBound(input, lineWrap))
-					expect(marginViolation(input, output, lineWrap)).toBeNull()
+					assert.ok(output.length <= outputBound(input, lineWrap))
+					assert.equal(marginViolation(input, output, lineWrap), null)
 				}
 			}
-		}, 20000)
+		})
 	}
 
 })

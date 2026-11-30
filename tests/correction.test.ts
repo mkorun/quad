@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'bun:test'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import htmlFmt from '../index.ts'
 import { readFileSync } from 'node:fs'
+import { assertExcludes, assertIncludes } from './assertions.ts'
 
 describe('last review: character references at a wrap', () => {
 	for (const reference of ['&#8203;', '&#x200B;', '&#X200b', '&#8203']) {
@@ -12,24 +14,24 @@ describe('last review: character references at a wrap', () => {
 			]
 			for (const input of inputs) {
 				const output = htmlFmt(input, { lineWrap: 20 })
-				expect(output).toContain(input.slice(3, -4))
-				expect(htmlFmt(output, { lineWrap: 20 })).toBe(output)
+				assertIncludes(output, input.slice(3, -4))
+				assert.equal(htmlFmt(output, { lineWrap: 20 }), output)
 			}
 		})
 	}
 	it('keeps a space between numeric wide characters, also across inline tags', () => {
 		for (const [left, right] of [['&#x4E00;', '&#19968;'], ['一', '&#x4E00;'], ['&#x4E00;', '一'], ['&#x20000;', '&#131072;']]) {
 			for (const content of [`aaaaaaaaaaaaaaaaaaaa${left} ${right}`, `aaaaaaaaaaaaaaaaaaaa${left} <span>${right}</span>`]) {
-				expect(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 })).toContain(content)
+				assertIncludes(htmlFmt(`<p>${content}</p>`, { lineWrap: 20 }), content)
 			}
 		}
 	})
 	it('conservatively keeps spaces next to named references', () => {
-		expect(htmlFmt('<p>aaaaaaaaaaaaaaaaaaaa&copy; b</p>', { lineWrap: 20 })).toContain('aaaaaaaaaaaaaaaaaaaa&copy; b')
+		assertIncludes(htmlFmt('<p>aaaaaaaaaaaaaaaaaaaa&copy; b</p>', { lineWrap: 20 }), 'aaaaaaaaaaaaaaaaaaaa&copy; b')
 	})
 	it('still wraps next to a narrow numeric reference and after a reference followed by text', () => {
 		for (const text of ['aaaaaaaaaaaaaaaaaaaa&#65;', 'aaaaaaaaaaaaaaaaaaaa&#8203;x']) {
-			expect(htmlFmt(`<p>${text} b</p>`, { lineWrap: 20 })).toContain(text + '\n')
+			assertIncludes(htmlFmt(`<p>${text} b</p>`, { lineWrap: 20 }), text + '\n')
 		}
 	})
 })
@@ -37,11 +39,11 @@ describe('last review: character references at a wrap', () => {
 describe('last review: uncertain verbatim boundaries preserve the entire input', () => {
 	it('does not resume formatting inside a script after an over-long foreign region', () => {
 		const input = '<pre><svg></pre><script>const x = "</svg></pre><P>A  B</P>";</script>'
-		expect(htmlFmt(input)).toBe(input)
+		assert.equal(htmlFmt(input), input)
 	})
 	it('does not add rendered whitespace after an over-long foreign region', () => {
 		const input = '<pre><svg></pre>a</svg></pre>b'
-		expect(htmlFmt(input)).toBe(input)
+		assert.equal(htmlFmt(input), input)
 	})
 	it('discards earlier formatting and comment removal when an inner region crosses an outer end', () => {
 		for (const content of [
@@ -52,8 +54,8 @@ describe('last review: uncertain verbatim boundaries preserve the entire input',
 		]) {
 			const input = '<DIV  CLASS=x><!--remove me-->a  b</DIV>' + content
 			for (const options of [{}, { stripComments: true }, { lineWrap: 20 }]) {
-				expect(htmlFmt(input, options)).toBe(input)
-				expect(htmlFmt(htmlFmt(input, options), options)).toBe(input)
+				assert.equal(htmlFmt(input, options), input)
+				assert.equal(htmlFmt(htmlFmt(input, options), options), input)
 			}
 		}
 	})
@@ -66,14 +68,14 @@ describe('last review: uncertain verbatim boundaries preserve the entire input',
 		]) {
 			for (const options of [{}, { stripComments: true }, { lineWrap: 20 }]) {
 				const output = htmlFmt('<P>A  B</P>' + region, options)
-				expect(output).toBe('<p>A B</p>\n' + region)
-				expect(htmlFmt(output, options)).toBe(output)
+				assert.equal(output, '<p>A B</p>\n' + region)
+				assert.equal(htmlFmt(output, options), output)
 			}
 		}
 	})
 	it('still formats around well-formed nested regions and hidden end tags', () => {
 		const region = '<pre><svg><foreignObject><textarea></svg></textarea></foreignObject></svg></pre>'
-		expect(htmlFmt('<DIV>a  b</DIV>' + region + '<P>c  d</P>')).toBe('<div>a b</div>\n' + region + '\n<p>c d</p>')
+		assert.equal(htmlFmt('<DIV>a  b</DIV>' + region + '<P>c  d</P>'), '<div>a b</div>\n' + region + '\n<p>c d</p>')
 	})
 })
 
@@ -86,27 +88,27 @@ describe('last review: R-8 misnested body and head preserve the entire input', (
 		'<body>a<body>b</body>',
 	]) {
 		it(`preserves ${input}`, () => {
-			for (const options of [{}, { stripComments: true }, { lineWrap: 20 }]) expect(htmlFmt(input, options)).toBe(input)
+			for (const options of [{}, { stripComments: true }, { lineWrap: 20 }]) assert.equal(htmlFmt(input, options), input)
 		})
 	}
 	it('formats the edge-cases fixture with either comment option', () => {
 		const input = readFileSync(new URL('../differential/fixtures/edge-cases.html', import.meta.url), 'utf8')
-		expect(htmlFmt(input)).not.toBe(input)
-		expect(htmlFmt(input, { stripComments: true })).not.toBe(input)
+		assert.notEqual(htmlFmt(input), input)
+		assert.notEqual(htmlFmt(input, { stripComments: true }), input)
 	})
 	it('still formats a normal head and body, including metadata', () => {
-		expect(htmlFmt('<HTML><HEAD><TITLE>A</TITLE></HEAD><BODY><P>a  b</P></BODY></HTML>')).toBe('<html>\n\n<head>\n  <title>A</title>\n</head>\n\n<body>\n  <p>a b</p>\n</body>\n\n</html>')
+		assert.equal(htmlFmt('<HTML><HEAD><TITLE>A</TITLE></HEAD><BODY><P>a  b</P></BODY></HTML>'), '<html>\n\n<head>\n  <title>A</title>\n</head>\n\n<body>\n  <p>a b</p>\n</body>\n\n</html>')
 	})
 })
 
 describe('last review: README script-data qualification', () => {
 	it('qualifies the first script end tag for double-escaped script data', () => {
 		const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
-		expect(readme).toContain('In ordinary script data, `</script>` ends the script')
-		expect(readme).toContain('an inner `</script>` leaves double escaping')
-		expect(readme).not.toContain('A script ends at the first `</script>`')
+		assertIncludes(readme, 'In ordinary script data, `</script>` ends the script')
+		assertIncludes(readme, 'an inner `</script>` leaves double escaping')
+		assertExcludes(readme, 'A script ends at the first `</script>`')
 		const script = '<script><!--<script></script>--></script>'
-		expect(htmlFmt(script)).toBe(script)
+		assert.equal(htmlFmt(script), script)
 	})
 })
 
@@ -120,9 +122,9 @@ describe('release review: a leading byte order mark', () => {
 			const input = '\ufeff' + document
 			for (const options of [{}, { stripComments: true }]) {
 				const output = htmlFmt(input, options)
-				expect(output).toBe('\ufeff' + htmlFmt(document, options))
-				expect(output).not.toBe(input)
-				expect(htmlFmt(output, options)).toBe(output)
+				assert.equal(output, '\ufeff' + htmlFmt(document, options))
+				assert.notEqual(output, input)
+				assert.equal(htmlFmt(output, options), output)
 			}
 		})
 	}

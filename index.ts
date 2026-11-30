@@ -1,4 +1,4 @@
-import type { HtmlFmtOptions } from './types.js'
+import type { HtmlFmtOptions } from './types.ts'
 
 // The closed table of the contract (README "The contract"). A name in none of these lists is inline.
 const blockElements = new Set([

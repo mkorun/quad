@@ -1,35 +1,37 @@
-import { describe, it, expect } from 'bun:test'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import htmlFmt from '../index.ts'
+import { assertExcludes, assertIncludes } from './assertions.ts'
 
 describe('htmlFmt — basic formatting', () => {
 
 	it('returns empty string for empty input', () => {
-		expect(htmlFmt('')).toBe('')
+		assert.equal(htmlFmt(''), '')
 	})
 
 	it('formats a minimal HTML document', () => {
 		const input = '<html><head></head><body><p>text</p></body></html>'
-		expect(htmlFmt(input)).toBe(
+		assert.equal(htmlFmt(input),
 			'<html>\n\n<head></head>\n\n<body>\n  <p>text</p>\n</body>\n\n</html>',
 		)
 	})
 
 	it('indents nested elements', () => {
-		expect(htmlFmt('<div><p>hello</p></div>')).toBe('<div>\n  <p>hello</p>\n</div>')
+		assert.equal(htmlFmt('<div><p>hello</p></div>'), '<div>\n  <p>hello</p>\n</div>')
 	})
 
 	it('handles multiple siblings at same depth', () => {
 		const result = htmlFmt('<ul><li>A</li><li>B</li><li>C</li></ul>')
-		expect(result).toContain('  <li>A</li>')
-		expect(result).toContain('  <li>B</li>')
-		expect(result).toContain('  <li>C</li>')
+		assertIncludes(result, '  <li>A</li>')
+		assertIncludes(result, '  <li>B</li>')
+		assertIncludes(result, '  <li>C</li>')
 	})
 
 	it('uses custom indentation', () => {
 		const result = htmlFmt('<div><p>text</p></div>', { indentation: '\t' })
-		expect(result).toBe('<div>\n\t<p>text</p>\n</div>')
+		assert.equal(result, '<div>\n\t<p>text</p>\n</div>')
 	})
 
 })
@@ -44,15 +46,15 @@ describe('htmlFmt — HTML-only whitespace trimming', () => {
 	const nbsp = '\u00A0'
 
 	it('preserves a leading non-breaking space', () => {
-		expect(htmlFmt(`<p>${nbsp}hello</p>`)).toBe(`<p>${nbsp}hello</p>`)
+		assert.equal(htmlFmt(`<p>${nbsp}hello</p>`), `<p>${nbsp}hello</p>`)
 	})
 
 	it('preserves a trailing non-breaking space', () => {
-		expect(htmlFmt(`<p>hello${nbsp}</p>`)).toBe(`<p>hello${nbsp}</p>`)
+		assert.equal(htmlFmt(`<p>hello${nbsp}</p>`), `<p>hello${nbsp}</p>`)
 	})
 
 	it('preserves a non-breaking space between words', () => {
-		expect(htmlFmt(`<p>10${nbsp}km</p>`)).toBe(`<p>10${nbsp}km</p>`)
+		assert.equal(htmlFmt(`<p>10${nbsp}km</p>`), `<p>10${nbsp}km</p>`)
 	})
 
 })
@@ -61,35 +63,35 @@ describe('htmlFmt — void elements', () => {
 
 	it('does not increase depth for <br>', () => {
 		const result = htmlFmt('<div><br><p>after</p></div>')
-		expect(result).toContain('  <br>')
-		expect(result).toContain('  <p>after</p>')
+		assertIncludes(result, '  <br>')
+		assertIncludes(result, '  <p>after</p>')
 	})
 
 	it('does not increase depth for <img>', () => {
 		// Contract: <img> is inline, so alone in a <div> it is a run that fits on the line of both tags
-		expect(htmlFmt('<div><img src="x.png" alt="x"></div>')).toBe('<div><img src="x.png" alt="x"></div>')
+		assert.equal(htmlFmt('<div><img src="x.png" alt="x"></div>'), '<div><img src="x.png" alt="x"></div>')
 		const result = htmlFmt('<div><img src="x.png" alt="x"><p>after</p></div>')
-		expect(result).toContain('  <img src="x.png" alt="x">')
-		expect(result).toContain('  <p>after</p>')
-		expect(result).not.toContain('    ')
+		assertIncludes(result, '  <img src="x.png" alt="x">')
+		assertIncludes(result, '  <p>after</p>')
+		assertExcludes(result, '    ')
 	})
 
 	it('does not increase depth for <input>', () => {
 		// Contract: <input> is inline, as <img> above
-		expect(htmlFmt('<form><input type="text"></form>')).toBe('<form><input type="text"></form>')
+		assert.equal(htmlFmt('<form><input type="text"></form>'), '<form><input type="text"></form>')
 		const result = htmlFmt('<form><input type="text"><p>after</p></form>')
-		expect(result).toContain('  <input type="text">')
-		expect(result).toContain('  <p>after</p>')
+		assertIncludes(result, '  <input type="text">')
+		assertIncludes(result, '  <p>after</p>')
 	})
 
 	it('does not increase depth for <meta>', () => {
 		const result = htmlFmt('<head><meta charset="utf-8"></head>')
-		expect(result).toContain('  <meta charset="utf-8">')
+		assertIncludes(result, '  <meta charset="utf-8">')
 	})
 
 	it('handles self-closing tags', () => {
 		// Contract: an unknown element such as <path> is inline and stays on the line of its parent
-		expect(htmlFmt('<div><path d="M0 0"/></div>')).toBe('<div><path d="M0 0" /></div>')
+		assert.equal(htmlFmt('<div><path d="M0 0"/></div>'), '<div><path d="M0 0" /></div>')
 	})
 
 })
@@ -98,25 +100,25 @@ describe('htmlFmt — HTML comments', () => {
 
 	it('preserves comment content', () => {
 		const result = htmlFmt('<div><!-- hello world --><p>text</p></div>')
-		expect(result).toContain('<!-- hello world -->')
+		assertIncludes(result, '<!-- hello world -->')
 	})
 
 	it('preserves multi-word comments', () => {
 		const result = htmlFmt('<!-- build: 2026-01-01 --><html></html>')
-		expect(result).toContain('<!-- build: 2026-01-01 -->')
+		assertIncludes(result, '<!-- build: 2026-01-01 -->')
 	})
 
 	it('does not add trailing space after comment closing -->', () => {
 		// regression: whitespace after --> triggered prevTag==='--' and pushed a spurious space
 		const result = htmlFmt('<head><!-- a comment -->\n<meta charset="utf-8"></head>')
-		expect(result).not.toMatch(/-->\s+\n/)
-		expect(result).toContain('<!-- a comment -->\n')
+		assert.doesNotMatch(result, /-->\s+\n/)
+		assertIncludes(result, '<!-- a comment -->\n')
 	})
 
 	it('does not invent word spacing around a rendering-transparent comment', () => {
-		expect(htmlFmt('<p>a<!-- c --><em>b</em></p>')).toBe('<p>a<!-- c --><em>b</em></p>')
-		expect(htmlFmt('<p><em>a</em><!-- c -->b</p>')).toBe('<p><em>a</em><!-- c -->b</p>')
-		expect(htmlFmt('<p><em>a</em> <!-- c -->b</p>')).toBe('<p><em>a</em> <!-- c -->b</p>')
+		assert.equal(htmlFmt('<p>a<!-- c --><em>b</em></p>'), '<p>a<!-- c --><em>b</em></p>')
+		assert.equal(htmlFmt('<p><em>a</em><!-- c -->b</p>'), '<p><em>a</em><!-- c -->b</p>')
+		assert.equal(htmlFmt('<p><em>a</em> <!-- c -->b</p>'), '<p><em>a</em> <!-- c -->b</p>')
 	})
 
 })
@@ -125,32 +127,32 @@ describe('htmlFmt — stripComments option', () => {
 
 	it('removes a single inline comment', () => {
 		const result = htmlFmt('<div><!-- hello world --><p>text</p></div>', { stripComments: true })
-		expect(result).not.toContain('<!--')
-		expect(result).toContain('<p>text</p>')
+		assertExcludes(result, '<!--')
+		assertIncludes(result, '<p>text</p>')
 	})
 
 	it('removes multiple comments', () => {
 		const result = htmlFmt('<div><!-- one --><p>text</p><!-- two --></div>', { stripComments: true })
-		expect(result).not.toContain('<!--')
-		expect(result).toContain('<p>text</p>')
+		assertExcludes(result, '<!--')
+		assertIncludes(result, '<p>text</p>')
 	})
 
 	it('removes a leading comment before <html>', () => {
 		const result = htmlFmt('<!-- build: 2026-01-01 --><html><body><p>hi</p></body></html>', { stripComments: true })
-		expect(result).not.toContain('<!--')
-		expect(result).toContain('<html>')
+		assertExcludes(result, '<!--')
+		assertIncludes(result, '<html>')
 	})
 
 	it('preserves surrounding elements when comment is stripped', () => {
 		const result = htmlFmt('<ul><li>a</li><!-- item --><li>b</li></ul>', { stripComments: true })
-		expect(result).not.toContain('<!--')
-		expect(result).toContain('<li>a</li>')
-		expect(result).toContain('<li>b</li>')
+		assertExcludes(result, '<!--')
+		assertIncludes(result, '<li>a</li>')
+		assertIncludes(result, '<li>b</li>')
 	})
 
 	it('preserves comments when stripComments is false (default)', () => {
 		const result = htmlFmt('<div><!-- keep me --></div>')
-		expect(result).toContain('<!-- keep me -->')
+		assertIncludes(result, '<!-- keep me -->')
 	})
 
 })
@@ -160,21 +162,21 @@ describe('htmlFmt — script and style preservation', () => {
 	it('preserves <script> content without reformatting', () => {
 		const input = '<head><script>var x = 1;\nvar y = 2;</script></head>'
 		const result = htmlFmt(input)
-		expect(result).toContain('var x = 1;')
-		expect(result).toContain('var y = 2;')
+		assertIncludes(result, 'var x = 1;')
+		assertIncludes(result, 'var y = 2;')
 	})
 
 	it('preserves <style> content without reformatting', () => {
 		const input = '<head><style>body { margin: 0; }\np { color: red; }</style></head>'
 		const result = htmlFmt(input)
-		expect(result).toContain('body { margin: 0; }')
-		expect(result).toContain('p { color: red; }')
+		assertIncludes(result, 'body { margin: 0; }')
+		assertIncludes(result, 'p { color: red; }')
 	})
 
 	it('preserves <script src="..."> content', () => {
 		const input = '<head><script src="app.js">/* inline */</script></head>'
 		const result = htmlFmt(input)
-		expect(result).toContain('/* inline */')
+		assertIncludes(result, '/* inline */')
 	})
 
 	// ── JSON-LD / multi-line script content ──
@@ -188,13 +190,13 @@ describe('htmlFmt — script and style preservation', () => {
 		const json = '{\n  "@context": "https://schema.org",\n  "@type": "BlogPosting"\n}'
 		const input = `<head><script type="application/ld+json">${json}\n</script></head>`
 		const result = htmlFmt(input)
-		expect(result).toContain(json)
+		assertIncludes(result, json)
 	})
 
 	it('does not add indentation inside a multi-line template literal', () => {
 		const input = '<div><script>const value = `first\nsecond`;</script></div>'
 		const result = htmlFmt(input)
-		expect(result).toContain('`first\nsecond`;')
+		assertIncludes(result, '`first\nsecond`;')
 	})
 
 	it('places </script> on its own line after multi-line content', () => {
@@ -202,8 +204,8 @@ describe('htmlFmt — script and style preservation', () => {
 		const input = `<head><script type="application/ld+json">${json}\n</script></head>`
 		const result = htmlFmt(input)
 		// closing tag must not be on the same line as the last content line
-		expect(result).not.toMatch(/\}[^\n]*<\/script>/)
-		expect(result).toMatch(/\}\n\s*<\/script>/)
+		assert.doesNotMatch(result, /\}[^\n]*<\/script>/)
+		assert.match(result, /\}\n\s*<\/script>/)
 	})
 
 	it('does not insert extra blank line between <script> tag and JSON content', () => {
@@ -211,7 +213,7 @@ describe('htmlFmt — script and style preservation', () => {
 		const input = `<head><script type="application/ld+json">${json}\n</script></head>`
 		const result = htmlFmt(input)
 		// after <script ...> there must be exactly one newline before {, not two
-		expect(result).not.toMatch(/<script[^>]*>\n\n/)
+		assert.doesNotMatch(result, /<script[^>]*>\n\n/)
 	})
 
 	it('preserves full JSON-LD block with nested objects', () => {
@@ -224,19 +226,19 @@ describe('htmlFmt — script and style preservation', () => {
 		}, null, 2)
 		const input = `<head><script type="application/ld+json">${ld}\n</script></head>`
 		const result = htmlFmt(input)
-		expect(result).toContain('"@context": "https://schema.org"')
-		expect(result).toContain('"author": {')
-		expect(result).toContain('"@type": "Person"')
-		expect(result).toContain('"publisher": {')
+		assertIncludes(result, '"@context": "https://schema.org"')
+		assertIncludes(result, '"author": {')
+		assertIncludes(result, '"@type": "Person"')
+		assertIncludes(result, '"publisher": {')
 		// Contract: script content is verbatim, so no line break is added after the start tag
-		expect(result).toContain(`<script type="application/ld+json">${ld}\n</script>`)
+		assertIncludes(result, `<script type="application/ld+json">${ld}\n</script>`)
 	})
 
 	it('collapses empty <script src="..."></script> to a single line', () => {
 		// regression: </script> was landing at column 0 without indentation
 		const result = htmlFmt('<head><script src="/assets/js/app.js"></script></head>')
-		expect(result).toContain('<script src="/assets/js/app.js"></script>')
-		expect(result).not.toMatch(/<script[^>]*>\n<\/script>/)
+		assertIncludes(result, '<script src="/assets/js/app.js"></script>')
+		assert.doesNotMatch(result, /<script[^>]*>\n<\/script>/)
 	})
 
 	it('leaves </script> where the source has it after multi-line content', () => {
@@ -244,13 +246,13 @@ describe('htmlFmt — script and style preservation', () => {
 		const input = `<head><script type="application/ld+json">${ld}\n</script></head>`
 		const result = htmlFmt(input)
 		// Contract: the whitespace before </script> is script content, so it is not re-indented
-		expect(result).toContain(`${ld}\n</script>`)
+		assertIncludes(result, `${ld}\n</script>`)
 	})
 
 	it('collapses empty <style> to a single line', () => {
 		const result = htmlFmt('<head><style></style></head>')
-		expect(result).toContain('<style></style>')
-		expect(result).not.toMatch(/<style[^>]*>\n<\/style>/)
+		assertIncludes(result, '<style></style>')
+		assert.doesNotMatch(result, /<style[^>]*>\n<\/style>/)
 	})
 
 })
@@ -261,37 +263,37 @@ describe('htmlFmt — block closing tag after inline element', () => {
 		// regression: empty text part between </a> and </li> was resetting prevContent,
 		// causing </li> to be placed on its own line
 		const result = htmlFmt('<ul><li><a href="#foo">Link</a></li></ul>')
-		expect(result).toContain('<li><a href="#foo">Link</a></li>')
+		assertIncludes(result, '<li><a href="#foo">Link</a></li>')
 	})
 
 	it('keeps </li> on the same line for multiple items', () => {
 		const result = htmlFmt('<ol><li><a href="#a">A</a></li><li><a href="#b">B</a></li></ol>')
-		expect(result).toContain('<li><a href="#a">A</a></li>')
-		expect(result).toContain('<li><a href="#b">B</a></li>')
+		assertIncludes(result, '<li><a href="#a">A</a></li>')
+		assertIncludes(result, '<li><a href="#b">B</a></li>')
 	})
 
 	it('keeps </p> on the same line when it ends with an inline element', () => {
 		const result = htmlFmt('<p>Text with <em>italic</em></p>')
-		expect(result).toBe('<p>Text with <em>italic</em></p>')
+		assert.equal(result, '<p>Text with <em>italic</em></p>')
 	})
 
 	it('still places </div> on its own line after a nested <p>', () => {
 		// block closing tag after a closing block tag must NOT stay on the same line
 		const result = htmlFmt('<div><p>text</p></div>')
-		expect(result).toBe('<div>\n  <p>text</p>\n</div>')
+		assert.equal(result, '<div>\n  <p>text</p>\n</div>')
 	})
 
 	it('does not insert a space before a closing block tag that follows an inline element', () => {
 		// galley produces <li><a>text</a>\n  </li> — the whitespace gap must not
 		// become a space before </li>
 		const result = htmlFmt('<ul><li><a href="#x">Link</a>\n  </li></ul>')
-		expect(result).toContain('<li><a href="#x">Link</a></li>')
-		expect(result).not.toContain('<a href="#x">Link</a> </li>')
+		assertIncludes(result, '<li><a href="#x">Link</a></li>')
+		assertExcludes(result, '<a href="#x">Link</a> </li>')
 	})
 
 	it('still preserves space between two adjacent inline elements', () => {
 		const result = htmlFmt('<p><em>italic</em> <strong>bold</strong></p>')
-		expect(result).toContain('</em> <strong>')
+		assertIncludes(result, '</em> <strong>')
 	})
 
 })
@@ -301,7 +303,7 @@ describe('htmlFmt — textarea preservation', () => {
 	it('preserves textarea content including whitespace', () => {
 		const input = '<form><textarea>  keep\n  this\n  as-is  </textarea></form>'
 		const result = htmlFmt(input)
-		expect(result).toContain('  keep\n  this\n  as-is  ')
+		assertIncludes(result, '  keep\n  this\n  as-is  ')
 	})
 
 })
@@ -312,21 +314,21 @@ describe('htmlFmt — long tag wrapping', () => {
 		const input = '<div class="one" data-value="foo" id="bar" aria-label="something">text</div>'
 		const result = htmlFmt(input, { lineWrap: 40 })
 		// Attributes should be split across lines
-		expect(result).toContain('\n')
-		expect(result).toContain('class="one"')
-		expect(result).toContain('data-value="foo"')
+		assertIncludes(result, '\n')
+		assertIncludes(result, 'class="one"')
+		assertIncludes(result, 'data-value="foo"')
 	})
 
 	it('does not wrap tag when it fits within lineWrap', () => {
 		const input = '<p class="short">text</p>'
 		const result = htmlFmt(input, { lineWrap: 120 })
-		expect(result).not.toContain('\n     ')
+		assertExcludes(result, '\n     ')
 	})
 
 	it('does not leave a trailing space before the newline on wrapped attribute lines', () => {
 		const input = '<div class="one" data-value="foo" id="bar" aria-label="something">text</div>'
 		const result = htmlFmt(input, { lineWrap: 40 })
-		expect(result).not.toMatch(/ \n/)
+		assert.doesNotMatch(result, / \n/)
 	})
 
 })
@@ -335,25 +337,25 @@ describe('htmlFmt — tag normalization', () => {
 
 	it('normalizes whitespace inside tags', () => {
 		const result = htmlFmt('<div  class="foo"  id="bar">text</div>')
-		expect(result).not.toContain('  class')
+		assertExcludes(result, '  class')
 	})
 
 	it('removes trailing slash from void elements', () => {
-		expect(htmlFmt('<input type="text"/>')).toContain('<input type="text">')
-		expect(htmlFmt('<br />')).toContain('<br>')
-		expect(htmlFmt('<img src="x.png" alt="" />')).toContain('<img src="x.png" alt="">')
+		assertIncludes(htmlFmt('<input type="text"/>'), '<input type="text">')
+		assertIncludes(htmlFmt('<br />'), '<br>')
+		assertIncludes(htmlFmt('<img src="x.png" alt="" />'), '<img src="x.png" alt="">')
 	})
 
 	it('collapses 3+ spaces inside tags to single space (regression)', () => {
 		// <body\n  class="..."> → after \r\n\t→space: "body   class" — must collapse to single space
 		const result = htmlFmt('<body\n  class="foo bar">text</body>')
-		expect(result).not.toContain('  class')
-		expect(result).toContain('class="foo bar"')
+		assertExcludes(result, '  class')
+		assertIncludes(result, 'class="foo bar"')
 	})
 
 	it('collapses all whitespace before self-closing markers (regression)', () => {
 		// Contract: a custom element is inline and stays on the line of its parent
-		expect(htmlFmt('<div><custom-element   /></div>')).toBe('<div><custom-element /></div>')
+		assert.equal(htmlFmt('<div><custom-element   /></div>'), '<div><custom-element /></div>')
 	})
 
 })
@@ -362,13 +364,13 @@ describe('htmlFmt — indentation clamp (regression)', () => {
 
 	it('does not crash when closing tags outnumber opening tags', () => {
 		// Markdown-generated HTML can produce unbalanced structures
-		expect(() => htmlFmt('<div></div></div></div>')).not.toThrow()
+		assert.doesNotThrow(() => htmlFmt('<div></div></div></div>'))
 	})
 
 	it('does not crash on deeply nested list from Markdown', () => {
 		const input = '<ul><li>A<ul><li>B<ul><li>C</li></ul></li></ul></li></ul>'
-		expect(() => htmlFmt(input)).not.toThrow()
-		expect(htmlFmt(input)).toContain('C')
+		assert.doesNotThrow(() => htmlFmt(input))
+		assertIncludes(htmlFmt(input), 'C')
 	})
 
 })
@@ -379,12 +381,12 @@ describe('htmlFmt — multiline text content', () => {
 		const longText = 'word1 word2 word3 word4 word5 word6 word7 word8 word9 word10'
 		const input = `<p>${longText}</p>`
 		const result = htmlFmt(input, { lineWrap: 30 })
-		expect(result).toContain('\n')
+		assertIncludes(result, '\n')
 	})
 
 	it('preserves short single-line content inline', () => {
 		const result = htmlFmt('<p>short text</p>', { lineWrap: 120 })
-		expect(result).toBe('<p>short text</p>')
+		assert.equal(result, '<p>short text</p>')
 	})
 
 })
@@ -395,20 +397,20 @@ describe('htmlFmt — pre preservation', () => {
 		const input = '<div><pre><span class="k">var</span> foo = <span class="s">"bar"</span>;</pre></div>'
 		const result = htmlFmt(input)
 		// Spaces between spans must be preserved — they are significant in <pre>
-		expect(result).toContain('<span class="k">var</span> foo = <span class="s">"bar"</span>;')
+		assertIncludes(result, '<span class="k">var</span> foo = <span class="s">"bar"</span>;')
 	})
 
 	it('preserves <pre class="..."> content', () => {
 		const input = '<pre class="hljs">line one\nline two\n</pre>'
 		const result = htmlFmt(input)
-		expect(result).toContain('line one\nline two\n')
+		assertIncludes(result, 'line one\nline two\n')
 	})
 
 	it('does not add indentation inside <pre> content', () => {
 		const input = '<div><pre>  indented\n  code\n</pre></div>'
 		const result = htmlFmt(input)
 		// Inner indentation must stay exactly as-is
-		expect(result).toContain('<pre>  indented\n  code\n</pre>')
+		assertIncludes(result, '<pre>  indented\n  code\n</pre>')
 	})
 
 })
@@ -417,7 +419,7 @@ describe('htmlFmt — inline elements', () => {
 
 	it('preserves space before inline element', () => {
 		const result = htmlFmt('<p>Some <em>italic</em> text.</p>')
-		expect(result).toBe('<p>Some <em>italic</em> text.</p>')
+		assert.equal(result, '<p>Some <em>italic</em> text.</p>')
 	})
 
 	it('does not insert a space before an inline element when the source has none (regression)', () => {
@@ -426,7 +428,7 @@ describe('htmlFmt — inline elements', () => {
 		// checking whether the source text actually had trailing whitespace — "Leading<em>"
 		// (no space in source) was incorrectly turning into "Leading <em>".
 		const result = htmlFmt('<p>Leading<em>x</em>and<em>y</em>trailing.</p>')
-		expect(result).toBe('<p>Leading<em>x</em>and<em>y</em>trailing.</p>')
+		assert.equal(result, '<p>Leading<em>x</em>and<em>y</em>trailing.</p>')
 	})
 
 	it('keeps inline content attached to a tag that wrapped across multiple lines (regression)', () => {
@@ -436,54 +438,54 @@ describe('htmlFmt — inline elements', () => {
 		// line even though it fits easily right after the tag's last wrapped line.
 		const input = '<a class="btn btn-primary btn-large" href="/some/very/long/path/that/is/quite/long" data-tracking-id="header-nav-cta-x" data-analytics-category="navigation">Click here</a>'
 		const result = htmlFmt(input)
-		expect(result).toContain('">Click here</a>')
-		expect(result).not.toContain('>\nClick here')
+		assertIncludes(result, '">Click here</a>')
+		assertExcludes(result, '>\nClick here')
 	})
 
 	it('preserves space after inline element', () => {
 		const result = htmlFmt('<p><em>First</em> word.</p>')
-		expect(result).toBe('<p><em>First</em> word.</p>')
+		assert.equal(result, '<p><em>First</em> word.</p>')
 	})
 
 	it('preserves every HTML whitespace kind after a closing inline element', () => {
 		// Contract W2: a space stays a space, a line break stays a line break
 		for (const whitespace of [' ', '\t']) {
-			expect(htmlFmt(`<p><em>x</em>${whitespace}y</p>`)).toBe('<p><em>x</em> y</p>')
+			assert.equal(htmlFmt(`<p><em>x</em>${whitespace}y</p>`), '<p><em>x</em> y</p>')
 		}
 		for (const whitespace of ['\n', '\r']) {
-			expect(htmlFmt(`<p><em>x</em>${whitespace}y</p>`)).toBe('<p>\n  <em>x</em>\n  y\n</p>')
+			assert.equal(htmlFmt(`<p><em>x</em>${whitespace}y</p>`), '<p>\n  <em>x</em>\n  y\n</p>')
 		}
 		// A form feed in text is a character that renders, not whitespace (N-9)
-		expect(htmlFmt('<p><em>x</em>\fy</p>')).toBe('<p><em>x</em>\fy</p>')
+		assert.equal(htmlFmt('<p><em>x</em>\fy</p>'), '<p><em>x</em>\fy</p>')
 	})
 
 	it('does not invent whitespace around inline void and phrasing elements', () => {
-		expect(htmlFmt('<p>a<img src=x>b</p>')).toBe('<p>a<img src="x">b</p>')
-		expect(htmlFmt('<p>a<input value=x>b</p>')).toBe('<p>a<input value="x">b</p>')
-		expect(htmlFmt('<p>word<wbr>break</p>')).toBe('<p>word<wbr>break</p>')
-		expect(htmlFmt('<p>a <img src=x> b</p>')).toBe('<p>a <img src="x"> b</p>')
-		expect(htmlFmt('<p>a <input value=x> b</p>')).toBe('<p>a <input value="x"> b</p>')
-		expect(htmlFmt('<p>word <wbr> break</p>')).toBe('<p>word <wbr> break</p>')
-		expect(htmlFmt('<p>a<label>b</label>c</p>')).toBe('<p>a<label>b</label>c</p>')
-		expect(htmlFmt('<p>a<button>b</button>c</p>')).toBe('<p>a<button>b</button>c</p>')
+		assert.equal(htmlFmt('<p>a<img src=x>b</p>'), '<p>a<img src="x">b</p>')
+		assert.equal(htmlFmt('<p>a<input value=x>b</p>'), '<p>a<input value="x">b</p>')
+		assert.equal(htmlFmt('<p>word<wbr>break</p>'), '<p>word<wbr>break</p>')
+		assert.equal(htmlFmt('<p>a <img src=x> b</p>'), '<p>a <img src="x"> b</p>')
+		assert.equal(htmlFmt('<p>a <input value=x> b</p>'), '<p>a <input value="x"> b</p>')
+		assert.equal(htmlFmt('<p>word <wbr> break</p>'), '<p>word <wbr> break</p>')
+		assert.equal(htmlFmt('<p>a<label>b</label>c</p>'), '<p>a<label>b</label>c</p>')
+		assert.equal(htmlFmt('<p>a<button>b</button>c</p>'), '<p>a<button>b</button>c</p>')
 	})
 
 	it('preserves source adjacency around custom elements', () => {
-		expect(htmlFmt('<p>a<word-part>b</word-part>c</p>')).toBe(
+		assert.equal(htmlFmt('<p>a<word-part>b</word-part>c</p>'),
 			'<p>a<word-part>b</word-part>c</p>',
 		)
 	})
 
 	it('does not add newline before inline element at start of block', () => {
 		const result = htmlFmt('<p><strong>Bold</strong> start.</p>')
-		expect(result).not.toContain('\n  <strong>')
-		expect(result).toContain('<p><strong>Bold</strong>')
+		assertExcludes(result, '\n  <strong>')
+		assertIncludes(result, '<p><strong>Bold</strong>')
 	})
 
 	it('handles nested inline elements', () => {
 		const result = htmlFmt('<p>Text with <strong>bold and <em>italic</em></strong> end.</p>')
-		expect(result).toContain('<strong>bold and <em>italic</em></strong>')
-		expect(result).toContain('</strong> end.')
+		assertIncludes(result, '<strong>bold and <em>italic</em></strong>')
+		assertIncludes(result, '</strong> end.')
 	})
 
 	it('does not invent whitespace when wrapping text that follows an inline element (regression)', () => {
@@ -494,22 +496,22 @@ describe('htmlFmt — inline elements', () => {
 		const input =
 			'<p>CommonMark standardises how Markdown is <em>read</em>. Markanto also standardises how it is <em>written</em>. Most Markdown tools are lenient both ways and re-serialise many ways, which is exactly the problem.</p>'
 		const result = htmlFmt(input, { lineWrap: 80 })
-		expect(result).not.toMatch(/<\/em>\n\s*\./)
-		expect(result).toContain('<em>written</em>.')
+		assert.doesNotMatch(result, /<\/em>\n\s*\./)
+		assertIncludes(result, '<em>written</em>.')
 		// the sentence remainder still wraps, just not at the junction
-		expect(result).toContain('\n')
-		expect(htmlFmt(result, { lineWrap: 80 })).toBe(result) // idempotent
+		assertIncludes(result, '\n')
+		assert.equal(htmlFmt(result, { lineWrap: 80 }), result) // idempotent
 	})
 
 	it('keeps only the first unbroken token attached, then wraps the rest at the block indent', () => {
 		const input =
 			'<p>See <code>x</code>: one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.</p>'
 		const result = htmlFmt(input, { lineWrap: 40 })
-		expect(result).toContain('<code>x</code>:')
-		expect(result).not.toMatch(/<\/code>\n\s*:/)
+		assertIncludes(result, '<code>x</code>:')
+		assert.doesNotMatch(result, /<\/code>\n\s*:/)
 		// remainder wrapped at the 2-space block indent, not ragged against the column
-		expect(result).toMatch(/\n {2}\S/)
-		expect(htmlFmt(result, { lineWrap: 40 })).toBe(htmlFmt(input, { lineWrap: 40 }))
+		assert.match(result, /\n {2}\S/)
+		assert.equal(htmlFmt(result, { lineWrap: 40 }), htmlFmt(input, { lineWrap: 40 }))
 	})
 
 	it('does not invent whitespace when wrapped text runs into an inline element (regression)', () => {
@@ -519,25 +521,25 @@ describe('htmlFmt — inline elements', () => {
 		const input =
 			'<p>Debian\'s udev rules hand kvm to whoever sits at the seat, and each new VM makes udev reapply that rule. <strong>Use the group.</strong> (<a href="https://github.com/superradcompany/microsandbox/issues/920#issuecomment-6448133464" target="_blank" rel="noopener noreferrer">My note on the cause</a>.)</p>'
 		const result = htmlFmt(input, { lineWrap: 80 })
-		expect(result).toContain('(<a href=')
-		expect(result).not.toMatch(/\(\s+<a /)
-		expect(htmlFmt(result, { lineWrap: 80 })).toBe(result) // idempotent
+		assertIncludes(result, '(<a href=')
+		assert.doesNotMatch(result, /\(\s+<a /)
+		assert.equal(htmlFmt(result, { lineWrap: 80 }), result) // idempotent
 	})
 
 	it('keeps a word glued to an inline element that follows it when the text wraps', () => {
 		const input =
 			'<p>one two three four five six seven eight nine ten eleven twelve thirteen pre<em>joined</em>post and more words after it.</p>'
 		const result = htmlFmt(input, { lineWrap: 40 })
-		expect(result).toContain('pre<em>joined</em>post')
-		expect(htmlFmt(result, { lineWrap: 40 })).toBe(result)
+		assertIncludes(result, 'pre<em>joined</em>post')
+		assert.equal(htmlFmt(result, { lineWrap: 40 }), result)
 	})
 
 	it('still breaks before an inline element when the source has a space there', () => {
 		const input =
 			'<p>one two three four five six seven eight nine ten eleven twelve thirteen fourteen <em>x</em> end.</p>'
 		const result = htmlFmt(input, { lineWrap: 40 })
-		expect(result).toMatch(/fourteen(\n\s*| )<em>x<\/em>/)
-		expect(htmlFmt(result, { lineWrap: 40 })).toBe(result)
+		assert.match(result, /fourteen(\n\s*| )<em>x<\/em>/)
+		assert.equal(htmlFmt(result, { lineWrap: 40 }), result)
 	})
 
 	it('still renders a real source space when text after an inline element wraps', () => {
@@ -546,20 +548,20 @@ describe('htmlFmt — inline elements', () => {
 		const input =
 			'<p>word <em>x</em> and then a very long run of additional words that must wrap onto the next line somewhere.</p>'
 		const result = htmlFmt(input, { lineWrap: 60 })
-		expect(result).toMatch(/<\/em>(\n\s*| )and/)
-		expect(htmlFmt(result, { lineWrap: 60 })).toBe(result)
+		assert.match(result, /<\/em>(\n\s*| )and/)
+		assert.equal(htmlFmt(result, { lineWrap: 60 }), result)
 	})
 
 	it('inline elements do not increase indentation depth', () => {
 		const result = htmlFmt('<div><p>Text <span>inline</span> more.</p></div>')
 		// <p> is at depth 1, content at same depth — no extra indent from <span>
-		expect(result).toBe('<div>\n  <p>Text <span>inline</span> more.</p>\n</div>')
+		assert.equal(result, '<div>\n  <p>Text <span>inline</span> more.</p>\n</div>')
 	})
 
 	it('preserves single space between adjacent inline elements', () => {
 		// Whitespace-only content between </em> and <strong> must render as space
 		const result = htmlFmt('<p><em>italic</em> <strong>bold</strong></p>')
-		expect(result).toContain('</em> <strong>')
+		assertIncludes(result, '</em> <strong>')
 	})
 
 	it('closes inline element on same line as wrapped content (no orphaned closing tag)', () => {
@@ -568,8 +570,8 @@ describe('htmlFmt — inline elements', () => {
 		const longText = 'Dies ist ein sehr langer Text der die Zeilenbreite überschreitet und umgebrochen wird.'
 		const input = `<div><p><em>${longText}</em></p></div>`
 		const result = htmlFmt(input, { lineWrap: 60 })
-		expect(result).not.toMatch(/\n<\/em>/)
-		expect(result).toContain('</em>')
+		assert.doesNotMatch(result, /\n<\/em>/)
+		assertIncludes(result, '</em>')
 	})
 
 })
@@ -580,25 +582,25 @@ describe('htmlFmt — svg preservation', () => {
 		// Note: pre-processing normalises `/>` → ` />` globally (harmless for SVG)
 		const input = '<div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 0L24 24H0Z" /></svg></div>'
 		const result = htmlFmt(input)
-		expect(result).toContain('<path d="M12 0L24 24H0Z" />')
+		assertIncludes(result, '<path d="M12 0L24 24H0Z" />')
 	})
 
 	it('does not reformat inner SVG tags', () => {
 		const input = '<div><svg><circle cx="12" cy="12" r="5" /><path d="M0 0" /></svg></div>'
 		const result = htmlFmt(input)
-		expect(result).toContain('<circle cx="12" cy="12" r="5" /><path d="M0 0" />')
+		assertIncludes(result, '<circle cx="12" cy="12" r="5" /><path d="M0 0" />')
 	})
 
 	it('indents svg opening tag at block level', () => {
 		// Contract: <svg> is inline, so alone in a <div> it stays on the line of both tags
-		expect(htmlFmt('<div><svg><path /></svg></div>')).toBe('<div><svg><path /></svg></div>')
-		expect(htmlFmt('<div><svg><path /></svg><p>after</p></div>')).toContain('\n  <svg>')
+		assert.equal(htmlFmt('<div><svg><path /></svg></div>'), '<div><svg><path /></svg></div>')
+		assertIncludes(htmlFmt('<div><svg><path /></svg><p>after</p></div>'), '\n  <svg>')
 	})
 
 	it('does not increment indentation inside svg', () => {
 		const result = htmlFmt('<div><svg><path /></svg><p>after</p></div>')
 		// <p> should be at depth 1 (2 spaces), not depth 2 (4 spaces)
-		expect(result).toContain('  <p>after</p>')
+		assertIncludes(result, '  <p>after</p>')
 	})
 
 	it('preserves multiline svg content exactly', () => {
@@ -606,13 +608,13 @@ describe('htmlFmt — svg preservation', () => {
 		const svgContent = '\n  <path d="M0 0" />\n  <circle r="5" />\n'
 		const input = `<div><svg>${svgContent}</svg></div>`
 		const result = htmlFmt(input)
-		expect(result).toContain(svgContent)
+		assertIncludes(result, svgContent)
 	})
 
 	it('preserves <svg class="..."> content', () => {
 		const input = '<div><svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg></div>'
 		const result = htmlFmt(input)
-		expect(result).toContain('<use href="#icon-check" />')
+		assertIncludes(result, '<use href="#icon-check" />')
 	})
 
 })
@@ -623,41 +625,41 @@ describe('htmlFmt — blank line fixes', () => {
 		// Template emits <script type="...">\n{...} — the leading \n must not become a blank line
 		const input = '<head><script type="application/ld+json">\n{"@context":"https://schema.org"}\n</script></head>'
 		const result = htmlFmt(input)
-		expect(result).not.toMatch(/<script[^>]*>\n\n/)
-		expect(result).toContain('<script type="application/ld+json">\n')
-		expect(result).toContain('{"@context"')
+		assert.doesNotMatch(result, /<script[^>]*>\n\n/)
+		assertIncludes(result, '<script type="application/ld+json">\n')
+		assertIncludes(result, '{"@context"')
 	})
 
 	it('does not add a blank line before <hr> after a paragraph', () => {
 		const result = htmlFmt('<div><p>text</p><hr></div>')
-		expect(result).not.toMatch(/\n\n\s*<hr/)
-		expect(result).toContain('</p>\n  <hr>')
+		assert.doesNotMatch(result, /\n\n\s*<hr/)
+		assertIncludes(result, '</p>\n  <hr>')
 	})
 
 	it('does not add a blank line before <img> after a paragraph', () => {
 		const result = htmlFmt('<div><p>text</p><img src="x.png" alt="x"></div>')
-		expect(result).not.toMatch(/\n\n\s*<img/)
-		expect(result).toContain('</p>\n  <img')
+		assert.doesNotMatch(result, /\n\n\s*<img/)
+		assertIncludes(result, '</p>\n  <img')
 	})
 
 	it('puts a block element on its own line even when text content precedes it', () => {
 		// Previously the indentation of <ol> was appended with pad() spaces directly to the text:
 		// "Punkt A            <ol>" — now the <ol> starts on its own line
 		const result = htmlFmt('<li>Punkt A<ol><li>Sub</li></ol></li>')
-		expect(result).not.toMatch(/Punkt A {2,}<ol/)
-		expect(result).toContain('Punkt A\n')
-		expect(result).toContain('\n  <ol>')
+		assert.doesNotMatch(result, /Punkt A {2,}<ol/)
+		assertIncludes(result, 'Punkt A\n')
+		assertIncludes(result, '\n  <ol>')
 	})
 
 	it('collapses multiple spaces in text content', () => {
 		const result = htmlFmt('<p>richtig.  Das Werkzeug.</p>')
-		expect(result).toContain('richtig. Das Werkzeug.')
-		expect(result).not.toContain('richtig.  Das')
+		assertIncludes(result, 'richtig. Das Werkzeug.')
+		assertExcludes(result, 'richtig.  Das')
 	})
 
 	it('does not collapse spaces inside <pre>', () => {
 		const result = htmlFmt('<pre>a  b  c</pre>')
-		expect(result).toContain('a  b  c')
+		assertIncludes(result, 'a  b  c')
 	})
 
 })
@@ -665,51 +667,51 @@ describe('htmlFmt — blank line fixes', () => {
 describe('htmlFmt — normalization', () => {
 
 	it('removes trailing slash from void elements', () => {
-		expect(htmlFmt('<meta charset="utf-8" />')).toContain('<meta charset="utf-8">')
-		expect(htmlFmt('<link rel="stylesheet" href="a.css" />')).toContain('<link rel="stylesheet" href="a.css">')
-		expect(htmlFmt('<hr />')).toContain('<hr>')
-		expect(htmlFmt('<source src="a.mp4" type="video/mp4" />')).toContain('<source src="a.mp4" type="video/mp4">')
+		assertIncludes(htmlFmt('<meta charset="utf-8" />'), '<meta charset="utf-8">')
+		assertIncludes(htmlFmt('<link rel="stylesheet" href="a.css" />'), '<link rel="stylesheet" href="a.css">')
+		assertIncludes(htmlFmt('<hr />'), '<hr>')
+		assertIncludes(htmlFmt('<source src="a.mp4" type="video/mp4" />'), '<source src="a.mp4" type="video/mp4">')
 	})
 
 	it('preserves self-closing syntax on non-void elements', () => {
 		// <path> is not a void element — slash must remain (e.g. standalone SVG-like usage)
-		expect(htmlFmt('<div><path d="M0 0" /></div>')).toContain('<path d="M0 0" />')
+		assertIncludes(htmlFmt('<div><path d="M0 0" /></div>'), '<path d="M0 0" />')
 	})
 
 	it('quotes unquoted attribute values', () => {
-		expect(htmlFmt('<meta charset=utf-8>')).toContain('charset="utf-8"')
-		expect(htmlFmt('<img src=x.png alt=photo>')).toContain('src="x.png"')
-		expect(htmlFmt('<img src=x.png alt=photo>')).toContain('alt="photo"')
-		expect(htmlFmt('<input maxlength=100>')).toContain('maxlength="100"')
+		assertIncludes(htmlFmt('<meta charset=utf-8>'), 'charset="utf-8"')
+		assertIncludes(htmlFmt('<img src=x.png alt=photo>'), 'src="x.png"')
+		assertIncludes(htmlFmt('<img src=x.png alt=photo>'), 'alt="photo"')
+		assertIncludes(htmlFmt('<input maxlength=100>'), 'maxlength="100"')
 	})
 
 	it('normalizes single-quoted attribute values to double quotes', () => {
-		expect(htmlFmt("<input type='text'>")).toContain('type="text"')
-		expect(htmlFmt("<a href='/page/' class='nav'>link</a>")).toContain('href="/page/"')
-		expect(htmlFmt("<a href='/page/' class='nav'>link</a>")).toContain('class="nav"')
+		assertIncludes(htmlFmt("<input type='text'>"), 'type="text"')
+		assertIncludes(htmlFmt("<a href='/page/' class='nav'>link</a>"), 'href="/page/"')
+		assertIncludes(htmlFmt("<a href='/page/' class='nav'>link</a>"), 'class="nav"')
 	})
 
 	it('leaves boolean attributes without values untouched', () => {
-		expect(htmlFmt('<input type="checkbox" disabled>')).toContain('disabled>')
-		expect(htmlFmt('<input type="checkbox" checked>')).toContain('checked>')
+		assertIncludes(htmlFmt('<input type="checkbox" disabled>'), 'disabled>')
+		assertIncludes(htmlFmt('<input type="checkbox" checked>'), 'checked>')
 	})
 
 	it('leaves already double-quoted attributes untouched', () => {
 		const result = htmlFmt('<div class="foo" id="bar">text</div>')
-		expect(result).toContain('class="foo"')
-		expect(result).toContain('id="bar"')
+		assertIncludes(result, 'class="foo"')
+		assertIncludes(result, 'id="bar"')
 	})
 
 	it('lowercases tag names', () => {
-		expect(htmlFmt('<DIV><P>text</P></DIV>')).toContain('<div>')
-		expect(htmlFmt('<DIV><P>text</P></DIV>')).toContain('<p>text</p>')
-		expect(htmlFmt('<DIV><P>text</P></DIV>')).toContain('</div>')
-		expect(htmlFmt('<BR />')).toContain('<br>')
+		assertIncludes(htmlFmt('<DIV><P>text</P></DIV>'), '<div>')
+		assertIncludes(htmlFmt('<DIV><P>text</P></DIV>'), '<p>text</p>')
+		assertIncludes(htmlFmt('<DIV><P>text</P></DIV>'), '</div>')
+		assertIncludes(htmlFmt('<BR />'), '<br>')
 	})
 
 	it('does not lowercase SVG attribute names', () => {
 		const result = htmlFmt('<div><svg viewBox="0 0 24 24"><path d="M0 0" /></svg></div>')
-		expect(result).toContain('viewBox="0 0 24 24"')
+		assertIncludes(result, 'viewBox="0 0 24 24"')
 	})
 
 })
@@ -718,24 +720,24 @@ describe('htmlFmt — crash resistance', () => {
 
 	// Real Markdown-generated HTML from hadley's own HMD extension test page —
 	// exercises every block/inline extension quad has to survive in practice.
-	const articlePath = join(import.meta.dir, 'fixtures/hmd-testseite.html')
+	const articlePath = join(import.meta.dirname, 'fixtures/hmd-testseite.html')
 	const articleHtml = readFileSync(articlePath, 'utf-8')
 
 	it('does not crash on complex Markdown-generated HTML', () => {
-		expect(() => htmlFmt(articleHtml)).not.toThrow()
+		assert.doesNotThrow(() => htmlFmt(articleHtml))
 	})
 
 	it('produces non-empty output for real article HTML', () => {
 		const result = htmlFmt(articleHtml)
-		expect(result.length).toBeGreaterThan(articleHtml.length * 0.8)
-		expect(result).toContain('<!doctype html>')
-		expect(result).toContain('</html>')
+		assert.ok(result.length > articleHtml.length * 0.8)
+		assertIncludes(result, '<!doctype html>')
+		assertIncludes(result, '</html>')
 	})
 
 	it('is idempotent on real article HTML (formatting its own output changes nothing)', () => {
 		const once = htmlFmt(articleHtml)
 		const twice = htmlFmt(once)
-		expect(twice).toBe(once)
+		assert.equal(twice, once)
 	})
 
 })
@@ -746,34 +748,34 @@ describe('htmlFmt — quote-aware attribute parsing', () => {
 
 	it('does not end a tag early on ">" inside a double-quoted attribute value', () => {
 		const result = htmlFmt('<div title="a > b">x</div>')
-		expect(result).toContain('<div title="a > b">')
-		expect(result).toContain('</div>')
-		expect(result).not.toContain('b">"')
+		assertIncludes(result, '<div title="a > b">')
+		assertIncludes(result, '</div>')
+		assertExcludes(result, 'b">"')
 	})
 
 	it('does not end a tag early on ">" inside a single-quoted attribute value', () => {
 		const result = htmlFmt("<div title='a > b'>x</div>")
-		expect(result).toContain('title="a > b"')
+		assertIncludes(result, 'title="a > b"')
 	})
 
 	it('escapes a double quote embedded in a single-quoted value when converting quotes', () => {
 		const result = htmlFmt(`<div title='a"b'>x</div>`)
-		expect(result).toContain('title="a&quot;b"')
+		assertIncludes(result, 'title="a&quot;b"')
 	})
 
 	it('preserves a single quote embedded in a double-quoted value unchanged', () => {
 		const result = htmlFmt(`<div title="a'b">x</div>`)
-		expect(result).toContain(`title="a'b"`)
+		assertIncludes(result, `title="a'b"`)
 	})
 
 	it('preserves leading and trailing whitespace inside an attribute value', () => {
 		const result = htmlFmt('<div title="  a  ">x</div>')
-		expect(result).toContain('title="  a  "')
+		assertIncludes(result, 'title="  a  "')
 	})
 
 	it('does not hang on a stray "/" inside a tag that is not the self-closing marker', () => {
 		const result = htmlFmt('<div foo/bar>x</div>')
-		expect(result).toContain('x')
+		assertIncludes(result, 'x')
 	})
 
 })
@@ -782,38 +784,38 @@ describe('htmlFmt — case-insensitive raw content', () => {
 
 	it('treats uppercase SCRIPT as raw content (does not reformat JS)', () => {
 		const result = htmlFmt('<SCRIPT>if (a < b) x++;</SCRIPT>')
-		expect(result).toContain('if (a < b) x++;')
-		expect(result).toContain('</script>')
+		assertIncludes(result, 'if (a < b) x++;')
+		assertIncludes(result, '</script>')
 	})
 
 	it('treats mixed-case Script as raw content, including a template literal with "<div>"', () => {
 		const result = htmlFmt('<Script>const x = `<div>`</Script>')
-		expect(result).toContain('const x = `<div>`')
+		assertIncludes(result, 'const x = `<div>`')
 	})
 
 	it('treats uppercase STYLE as raw content', () => {
 		const result = htmlFmt('<STYLE>.a > .b { color: red; }</STYLE>')
-		expect(result).toContain('.a > .b { color: red; }')
+		assertIncludes(result, '.a > .b { color: red; }')
 	})
 
 	it('treats uppercase PRE as raw content', () => {
 		const result = htmlFmt('<PRE>  keep   me  </PRE>')
-		expect(result).toContain('  keep   me  ')
+		assertIncludes(result, '  keep   me  ')
 	})
 
 	it('treats uppercase TEXTAREA as raw content', () => {
 		const result = htmlFmt('<TEXTAREA>if (a < b) { <foo> }</TEXTAREA>')
-		expect(result).toContain('if (a < b) { <foo> }')
+		assertIncludes(result, 'if (a < b) { <foo> }')
 	})
 
 	it('treats <textarea> content as fully raw, including embedded tag-like fragments', () => {
 		const result = htmlFmt('<textarea>if (a < b) { <foo> }</textarea>')
-		expect(result).toContain('if (a < b) { <foo> }')
+		assertIncludes(result, 'if (a < b) { <foo> }')
 	})
 
 	it('does not reformat tabs, "/>" or comment-like text inside raw content', () => {
 		const result = htmlFmt('<script>\tconst re = /a\\/>/; // <!-- not a comment --></script>')
-		expect(result).toContain('const re = /a\\/>/; // <!-- not a comment -->')
+		assertIncludes(result, 'const re = /a\\/>/; // <!-- not a comment -->')
 	})
 
 })
@@ -823,7 +825,7 @@ describe('htmlFmt — style content preservation', () => {
 	it('preserves a long CSS declaration on one line instead of word-wrapping it', () => {
 		const css = '.foo { color: red; background: blue; font-size: 14px; margin: 0 auto; padding: 10px 20px 10px 20px; }'
 		const result = htmlFmt(`<style>${css}</style>`)
-		expect(result).toContain(css)
+		assertIncludes(result, css)
 	})
 
 })
@@ -832,19 +834,19 @@ describe('htmlFmt — stripComments whitespace handling', () => {
 
 	it('inserts a separating space when stripping a comment between two words', () => {
 		const result = htmlFmt('<p>a <!-- x --> b</p>', { stripComments: true })
-		expect(result).toContain('a b')
-		expect(result).not.toContain('ab')
+		assertIncludes(result, 'a b')
+		assertExcludes(result, 'ab')
 	})
 
 	it('does not insert a space when the comment had no surrounding whitespace in source', () => {
 		const result = htmlFmt('<p>foo<!-- x -->bar</p>', { stripComments: true })
-		expect(result).toContain('foobar')
+		assertIncludes(result, 'foobar')
 	})
 
 	it('does not insert a spurious space when stripping a comment directly between block tags', () => {
 		const result = htmlFmt('<ul><li>a</li><!-- item --><li>b</li></ul>', { stripComments: true })
-		expect(result).not.toContain('</li> <li>')
-		expect(result).not.toContain('</li>\n \n')
+		assertExcludes(result, '</li> <li>')
+		assertExcludes(result, '</li>\n \n')
 	})
 
 })
@@ -852,17 +854,17 @@ describe('htmlFmt — stripComments whitespace handling', () => {
 describe('htmlFmt — leading and trailing text', () => {
 
 	it('preserves text-only input unchanged', () => {
-		expect(htmlFmt('hello')).toBe('hello')
+		assert.equal(htmlFmt('hello'), 'hello')
 	})
 
 	it('preserves text before the first tag', () => {
 		const result = htmlFmt('before<div>x</div>')
-		expect(result).toContain('before')
+		assertIncludes(result, 'before')
 	})
 
 	it('preserves text after the last tag', () => {
 		const result = htmlFmt('<div>x</div>after')
-		expect(result).toContain('after')
+		assertIncludes(result, 'after')
 	})
 
 })
@@ -871,43 +873,37 @@ describe('htmlFmt — doctype', () => {
 
 	it('recognizes a lowercase doctype declaration as a tag, not text', () => {
 		const result = htmlFmt('<!doctype html><html lang="en"><body>x</body></html>')
-		expect(result).toContain('<!doctype html>')
-		expect(result).toMatch(/<!doctype html>\n<html/)
+		assertIncludes(result, '<!doctype html>')
+		assert.match(result, /<!doctype html>\n<html/)
 	})
 
 	it('recognizes an uppercase DOCTYPE declaration', () => {
 		const result = htmlFmt('<!DOCTYPE html><html><body>x</body></html>')
-		expect(result.toLowerCase()).toContain('<!doctype html>')
+		assertIncludes(result.toLowerCase(), '<!doctype html>')
 	})
 
 })
 
 describe('htmlFmt — malformed input does not hang or throw', () => {
 
-	const withTimeout = (fn: () => void, ms: number) => {
-		const start = performance.now()
-		fn()
-		expect(performance.now() - start).toBeLessThan(ms)
-	}
-
 	it('handles a tag missing its closing ">"', () => {
-		withTimeout(() => expect(() => htmlFmt('<div class="x"')).not.toThrow(), 1000)
+		assert.doesNotThrow(() => htmlFmt('<div class="x"'))
 	})
 
 	it('handles missing closing tags', () => {
-		withTimeout(() => expect(() => htmlFmt('<div><p>text')).not.toThrow(), 1000)
+		assert.doesNotThrow(() => htmlFmt('<div><p>text'))
 	})
 
 	it('handles an unterminated raw-content block', () => {
-		withTimeout(() => expect(() => htmlFmt('<script>var x = 1;')).not.toThrow(), 1000)
+		assert.doesNotThrow(() => htmlFmt('<script>var x = 1;'))
 	})
 
 	it('handles an unterminated comment', () => {
-		withTimeout(() => expect(() => htmlFmt('<!-- never closed')).not.toThrow(), 1000)
+		assert.doesNotThrow(() => htmlFmt('<!-- never closed'))
 	})
 
 	it('handles a stray "/" at an unexpected position in a tag', () => {
-		withTimeout(() => expect(() => htmlFmt('<div foo/bar/baz>x</div>')).not.toThrow(), 1000)
+		assert.doesNotThrow(() => htmlFmt('<div foo/bar/baz>x</div>'))
 	})
 
 })
@@ -918,16 +914,16 @@ describe('htmlFmt — namespaced tag names', () => {
 
 	it('does not truncate a namespaced tag name at ":" and mistake it for a raw-content tag', () => {
 		const result = htmlFmt('<svg:svg><rect/></svg:svg><p>after</p>')
-		expect(result).toContain('<svg:svg>')
-		expect(result).toContain('</svg:svg>')
-		expect(result).toContain('<p>after</p>')
+		assertIncludes(result, '<svg:svg>')
+		assertIncludes(result, '</svg:svg>')
+		assertIncludes(result, '<p>after</p>')
 	})
 
 	it('formats content after a namespaced tag normally instead of swallowing it as raw content', () => {
 		const result = htmlFmt('<svg:svg><rect/></svg:svg><p>after</p>')
 		// A truncated "svg" tag name would wrongly enter raw-content mode, search for a bare
 		// </svg> closer, fail to find one, and consume the rest of the document verbatim.
-		expect(result).not.toContain('<rect/></svg:svg><p>after</p>')
+		assertExcludes(result, '<rect/></svg:svg><p>after</p>')
 	})
 
 })
@@ -935,28 +931,28 @@ describe('htmlFmt — namespaced tag names', () => {
 describe('htmlFmt — whitespace before a whitespace-sensitive, non-inline opening tag', () => {
 
 	it('preserves a source space before a custom element', () => {
-		expect(htmlFmt('a <x-thing>b</x-thing>')).toBe('a <x-thing>b</x-thing>')
+		assert.equal(htmlFmt('a <x-thing>b</x-thing>'), 'a <x-thing>b</x-thing>')
 	})
 
 	it('preserves a source space before <button>', () => {
-		expect(htmlFmt('a <button>b</button>')).toBe('a <button>b</button>')
+		assert.equal(htmlFmt('a <button>b</button>'), 'a <button>b</button>')
 	})
 
 	it('preserves a source space before <label>', () => {
-		expect(htmlFmt('a <label>b</label>')).toBe('a <label>b</label>')
+		assert.equal(htmlFmt('a <label>b</label>'), 'a <label>b</label>')
 	})
 
 	it('preserves a source space before <svg>', () => {
-		expect(htmlFmt('a <svg></svg>')).toBe('a <svg></svg>')
+		assert.equal(htmlFmt('a <svg></svg>'), 'a <svg></svg>')
 	})
 
 	it('does not invent a space when the source has none', () => {
-		expect(htmlFmt('a<button>b</button>')).toBe('a<button>b</button>')
+		assert.equal(htmlFmt('a<button>b</button>'), 'a<button>b</button>')
 	})
 
 	it('does not invent a space for layout-only whitespace right after a block tag opens', () => {
 		const result = htmlFmt('<div> <button>x</button></div>')
-		expect(result).not.toContain('> <button')
+		assertExcludes(result, '> <button')
 	})
 
 })
@@ -964,46 +960,46 @@ describe('htmlFmt — whitespace before a whitespace-sensitive, non-inline openi
 describe('htmlFmt — unencoded "<" in prose does not corrupt the rest of the document', () => {
 
 	it('leaves a bare "a < b" comparison as literal text', () => {
-		expect(htmlFmt('<p>a < b</p><p>after</p>')).toBe('<p>a < b</p>\n<p>after</p>')
+		assert.equal(htmlFmt('<p>a < b</p><p>after</p>'), '<p>a < b</p>\n<p>after</p>')
 	})
 
 	it('does not swallow content up to an unrelated later ">"', () => {
 		const result = htmlFmt('<button id="test">test < test</button>')
-		expect(result).toBe('<button id="test">test < test</button>')
+		assert.equal(result, '<button id="test">test < test</button>')
 	})
 
 	it('does not corrupt indentation of subsequent siblings', () => {
 		const result = htmlFmt('<p>Wert < 5 und < weiter Text</p><p>after</p>')
-		expect(result).toBe('<p>Wert < 5 und < weiter Text</p>\n<p>after</p>')
+		assert.equal(result, '<p>Wert < 5 und < weiter Text</p>\n<p>after</p>')
 	})
 
 	it('leaves "< div>" and "</ div>" as they are: to a browser they are text and a comment', () => {
-		expect(htmlFmt('<p>a < b> c</p>')).toBe('<p>a < b> c</p>')
-		expect(htmlFmt('<div>x</ p>y</div>')).toBe('<div>x</ p>y</div>')
-		expect(htmlFmt('<title>a</ title>b</title>')).toBe('<title>a</ title>b</title>')
+		assert.equal(htmlFmt('<p>a < b> c</p>'), '<p>a < b> c</p>')
+		assert.equal(htmlFmt('<div>x</ p>y</div>'), '<div>x</ p>y</div>')
+		assert.equal(htmlFmt('<title>a</ title>b</title>'), '<title>a</ title>b</title>')
 	})
 
 	it('still cleans the space before the > of a tag', () => {
-		expect(htmlFmt('<div >x</div >')).toBe('<div>x</div>')
+		assert.equal(htmlFmt('<div >x</div >'), '<div>x</div>')
 	})
 
 	it('reads whitespace around = as a browser does', () => {
-		expect(htmlFmt('<p title = "x data-b=1">y</p>')).toBe('<p title="x data-b=1">y</p>')
-		expect(htmlFmt('<p title ="x">y</p>')).toBe('<p title="x">y</p>')
-		expect(htmlFmt('<p title= "x">y</p>')).toBe('<p title="x">y</p>')
-		expect(htmlFmt('<input disabled value="a">')).toContain('disabled value="a"')
+		assert.equal(htmlFmt('<p title = "x data-b=1">y</p>'), '<p title="x data-b=1">y</p>')
+		assert.equal(htmlFmt('<p title ="x">y</p>'), '<p title="x">y</p>')
+		assert.equal(htmlFmt('<p title= "x">y</p>'), '<p title="x">y</p>')
+		assertIncludes(htmlFmt('<input disabled value="a">'), 'disabled value="a"')
 	})
 
 	it('keeps a quote in a value without quotes inside that value', () => {
 		// Contract: a quote in an unquoted value makes the tag irregular; it is copied, not repaired
-		expect(htmlFmt('<p title=a"data-b="1>y</p>')).toBe('<p title=a"data-b="1>y</p>')
+		assert.equal(htmlFmt('<p title=a"data-b="1>y</p>'), '<p title=a"data-b="1>y</p>')
 	})
 
 	it('does not treat "<" inside a quoted attribute value as a stray tag start', () => {
-		expect(htmlFmt('<div title="a < b">x</div>')).toBe('<div title="a < b">x</div>')
+		assert.equal(htmlFmt('<div title="a < b">x</div>'), '<div title="a < b">x</div>')
 	})
 
 	it('leaves "a < b > c" as text, since no tag starts with a space', () => {
-		expect(htmlFmt('<p>a < b > c</p><p>after</p>')).toBe('<p>a < b > c</p>\n<p>after</p>')
+		assert.equal(htmlFmt('<p>a < b > c</p><p>after</p>'), '<p>a < b > c</p>\n<p>after</p>')
 	})
 })

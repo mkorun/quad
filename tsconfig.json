@@ -4,6 +4,10 @@
 		"target": "ES2022",
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext",
+		"types": [],
+		"erasableSyntaxOnly": true,
+		"allowImportingTsExtensions": true,
+		"rewriteRelativeImportExtensions": true,
 		"declaration": true,
 		"outDir": "./dist",
 		"rootDir": "."

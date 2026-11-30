@@ -211,3 +211,9 @@ export const extractEvents = async (html: string): Promise<SemanticEvent[]> => {
 	flushText(false) // end of document — no next element for a trailing boundary to separate from
 	return events
 }
+
+// The tests call the same HTMLRewriter process from Bun and Node, passing the document on stdin.
+if (import.meta.main) {
+	const html = await Bun.stdin.text()
+	process.stdout.write(JSON.stringify(await extractEvents(html)))
+}

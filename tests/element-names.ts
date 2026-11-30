@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import htmlFmt from '../index.ts'
 
-const root = join(import.meta.dir, '..')
+const root = join(import.meta.dirname, '..')
 
 // Every HTML element name TypeScript's copy of the DOM standard knows, current and deprecated
 export const htmlElementNames = (): string[] => {
