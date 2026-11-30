@@ -422,8 +422,20 @@ This matters if you ever run quad somewhere that specifically requires RE2 synta
 
 ## Tests
 
+From the repository root, install the Bun version pinned in [mise.toml](mise.toml) and run the gate.
+
+```sh
+mise install
+mise exec -- bun install --frozen-lockfile
+mise exec -- ./check.sh
+```
+
+With mise activated in your shell (`mise activate`), you can omit the `mise exec --` prefix.
+The gate runs secret scans when `gitleaks` is on `PATH`.
+
+With Bun on `PATH`, you can run the tests or oracle separately.
+
 ```bash
-./check.sh             # the gate: types, tests with coverage, the browser oracle, the build, no secret
 bun test               # 261 tests, no browser
 bun oracle/check.ts    # the browser oracle; needs Chromium
 ```
